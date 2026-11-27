@@ -32,6 +32,7 @@ ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').sp
 ROOT_URLCONF = 'config.urls'
 WSGI_APPLICATION = 'config.wsgi.application'
 INSTALLED_APPS = ['django.contrib.contenttypes', 'config']
+TEMPLATES = [{'BACKEND': 'django.template.backends.django.DjangoTemplates', 'APP_DIRS': True}]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -45,6 +46,24 @@ SESSION_COOKIE_SAMESITE = 'Lax'
 SESSION_COOKIE_AGE = 86400
 DATA_UPLOAD_MAX_MEMORY_SIZE = 16000
 SKAYA_SMS_MODE = 'demo'
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+if os.environ.get('MAIL_MAILER', 'smtp') not in ('', 'smtp'):
+    raise ImproperlyConfigured('MAIL_MAILER must be smtp')
+EMAIL_HOST = os.environ.get('MAIL_HOST') or os.environ.get('EMAIL_HOST', '')
+EMAIL_PORT = int(os.environ.get('MAIL_PORT') or os.environ.get('EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.environ.get('MAIL_USERNAME') or os.environ.get('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('MAIL_PASSWORD') or os.environ.get('EMAIL_HOST_PASSWORD', '')
+mail_scheme = os.environ.get('MAIL_SCHEME', '').lower()
+EMAIL_USE_SSL = mail_scheme in ('smtps', 'ssl') or os.environ.get('EMAIL_USE_SSL', '0').lower() in ('1', 'true')
+EMAIL_USE_TLS = mail_scheme in ('tls', 'starttls') or (not EMAIL_USE_SSL and os.environ.get('EMAIL_USE_TLS', '1').lower() in ('1', 'true'))
+EMAIL_TIMEOUT = min(10, max(1, int(os.environ.get('MAIL_TIMEOUT') or '8')))
+from email.utils import formataddr
+mail_from_address = os.environ.get('MAIL_FROM_ADDRESS') or os.environ.get('DEFAULT_FROM_EMAIL', '')
+DEFAULT_FROM_EMAIL = formataddr((os.environ.get('MAIL_FROM_NAME') or 'Ская · На одной волне', mail_from_address)) if mail_from_address else ''
+SKAYA_EMAIL_ENABLED = (os.environ.get('SKY_ACCOUNT_MAIL_ENABLED') or os.environ.get('SKAYA_EMAIL_ENABLED', '0')).lower() in ('1', 'true')
+SKAYA_MANAGER_EMAIL = os.environ.get('MAIL_MANAGER_ADDRESS', '')
+if EMAIL_USE_TLS and EMAIL_USE_SSL:
+    raise ImproperlyConfigured('Choose either EMAIL_USE_TLS or EMAIL_USE_SSL')
 DATABASES = {'default': {
     'ENGINE': 'django.db.backends.mysql',
     'NAME': os.environ.get('DB_NAME', 'skaya_sandbox'),

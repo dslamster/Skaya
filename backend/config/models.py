@@ -34,3 +34,14 @@ class RateWindow(models.Model):
     key = models.CharField(max_length=64, primary_key=True)
     count = models.PositiveIntegerField(default=0)
     expires_at = models.DateTimeField()
+
+
+class MailDelivery(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    event_key = models.CharField(max_length=100, unique=True)
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE)
+    kind = models.CharField(max_length=12)
+    recipient = models.EmailField()
+    status = models.CharField(max_length=12, default='pending')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)

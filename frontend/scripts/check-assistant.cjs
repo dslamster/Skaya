@@ -27,6 +27,9 @@ const path = require('path');
     }
     await page.getByRole('button', {name: /Подключить интернет/}).click();
     await page.getByRole('button', {name: 'Квартира', exact: true}).click();
+    const home = page.getByRole('button', {name: 'Выбрать тему', exact: true});
+    if (await home.getAttribute('title') !== 'Выбрать тему') throw new Error('Home tooltip is missing');
+    if (!await home.evaluate(node => Boolean(node.closest('.chat-header'))) || await page.locator('.chat-navigation').count()) throw new Error('Home is not in the header or old panel remains');
     await page.getByLabel('Ваш вопрос Скае').fill('Какая погода?');
     await page.getByRole('button', {name: 'Отправить сообщение'}).click();
     await page.getByText(/Я помогаю с.*интернетом SkyNet/).waitFor();
@@ -52,6 +55,24 @@ const path = require('path');
     const animations = await mobile.locator('.mascot-float').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).animationName));
     if (animations.some(name => name !== 'none')) throw new Error('Reduced motion not applied');
     await mobile.screenshot({path: path.join(output, 'mobile-open.png')});
+    await mobile.getByRole('button', {name: /Подключить интернет/}).click();
+    await mobile.getByRole('button', {name: 'Квартира', exact: true}).waitFor();
+    await mobile.getByRole('button', {name: 'Выбрать тему', exact: true}).click();
+    await mobile.getByRole('heading', {name: 'Чем помочь?'}).waitFor();
+    for (const width of [390, 320]) {
+      await mobile.setViewportSize({width, height: 844});
+      const homeBox = await mobile.getByRole('button', {name: 'Выбрать тему', exact: true}).boundingBox();
+      const minimizeBox = await mobile.getByRole('button', {name: 'Свернуть чат'}).boundingBox();
+      if (homeBox.width < 44 || homeBox.x + homeBox.width > minimizeBox.x || minimizeBox.x + minimizeBox.width > width) throw new Error('Header controls overlap on mobile');
+    }
+    await mobile.setViewportSize({width: 390, height: 844});
+    await mobile.screenshot({path: path.join(output, 'mobile-topics.png')});
+    if (await mobile.locator('.chat-window').evaluate(node => node.scrollWidth > node.clientWidth)) throw new Error('Topic menu overflow');
+    await mobile.getByRole('button', {name: 'Проверить роутер', exact: true}).click();
+    await mobile.getByLabel('Модель вашего роутера').waitFor();
+    await mobile.getByRole('button', {name: 'Выбрать тему', exact: true}).click();
+    await mobile.getByRole('button', {name: 'Начать новый диалог', exact: true}).click();
+    await mobile.getByRole('heading', {name: 'Привет, я Ская!'}).waitFor();
     if (errors.length) throw new Error(errors.join('\n'));
     console.log('PASS: welcome, topics, dialog, keyboard trap, Escape, draft/history, mobile, reduced motion');
     console.log('Screenshots: ' + output);

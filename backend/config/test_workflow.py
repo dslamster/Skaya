@@ -5,9 +5,10 @@ from unittest.mock import MagicMock, patch
 from urllib.error import URLError
 
 from django.core.management import call_command
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
+from django.core import mail
 
-from .models import Application, Conversation
+from .models import Application, Conversation, MailDelivery
 from . import providers
 
 
@@ -127,6 +128,103 @@ class WorkflowTests(TestCase):
         self.event('text', {'value': 'Какая погода?'})
         self.assertEqual(self.bundle['state']['stage'], 'address')
         self.assertNotIn('address', self.bundle['state'])
+
+
+    @override_settings(SKAYA_EMAIL_ENABLED=True, EMAIL_HOST='localhost', DEFAULT_FROM_EMAIL='skaya@example.test',
+        EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', SKAYA_MANAGER_EMAIL='manager@example.test')
+    def test_email_code_receipt_manager_and_duplicate(self):
+        self.contact()
+        with patch('config.workflow.secrets.randbelow', return_value=123456), self.captureOnCommitCallbacks(execute=True):
+            result = self.event('request-code', {'value': 'visitor@example.test', 'channel': 'email'})
+        self.assertNotIn('123456', json.dumps(result))
+        self.assertNotIn('demo_code', result['messages'][-1])
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('123456', mail.outbox[0].body)
+        self.assertEqual(MailDelivery.objects.get().status, 'accepted')
+        self.event('verify-code', {'value': '123456'})
+        self.assertTrue(self.bundle['state']['verified'])
+        self.event('verify-code', {'value': '123456'}, expected=400)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.event('application', {'consent': True})
+        self.assertEqual(len(mail.outbox), 3)
+        self.assertEqual(mail.outbox[1].to, ['visitor@example.test'])
+        self.assertEqual(mail.outbox[2].to, ['manager@example.test'])
+        self.assertIn('Есенина', mail.outbox[1].body)
+        self.assertIn('TP-Link Deco M4', mail.outbox[1].body)
+        self.assertIn('С выбором помогла Ская', mail.outbox[1].body)
+        self.assertIn('cid:skaya-mascot', mail.outbox[1].alternatives[0].content)
+        self.assertEqual(Application.objects.get().snapshot['email'], 'visitor@example.test')
+        with self.captureOnCommitCallbacks(execute=True):
+            self.event('application', {'consent': True})
+        self.assertEqual(len(mail.outbox), 3)
+
+    @override_settings(SKAYA_EMAIL_ENABLED=False)
+    def test_email_disabled_is_not_reported_as_sent(self):
+        self.contact()
+        self.event('request-code', {'value': 'visitor@example.test', 'channel': 'email'}, expected=400)
+        self.assertEqual(MailDelivery.objects.count(), 0)
+
+    @override_settings(SKAYA_EMAIL_ENABLED=True, EMAIL_HOST='localhost', DEFAULT_FROM_EMAIL='skaya@example.test')
+    def test_smtp_timeout_is_unknown_without_retry_or_code_leak(self):
+        self.contact()
+        with patch('config.mailing.EmailMultiAlternatives.send', side_effect=TimeoutError('private smtp secret')) as send:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.event('request-code', {'value': 'visitor@example.test', 'channel': 'email'})
+            delivery = MailDelivery.objects.get()
+            from .mailing import deliver
+            deliver(delivery.id, {'code': '000000'})
+            self.assertEqual(send.call_count, 1)
+        result = self.client.get('/api/session/').json()
+        self.assertEqual(result['mail_status']['code'], 'unknown')
+        self.assertNotIn('private smtp secret', json.dumps(result))
+        self.event('request-code', {'value': 'other@example.test', 'channel': 'email'}, expected=429)
+
+    @override_settings(SKAYA_EMAIL_ENABLED=True, EMAIL_HOST='localhost', DEFAULT_FROM_EMAIL='skaya@example.test')
+    def test_email_recipient_validation_and_failed_send(self):
+        import smtplib
+        self.contact()
+        self.event('request-code', {'value': 'bad\r\nBcc: victim@example.test', 'channel': 'email'}, expected=400)
+        with patch('config.workflow.secrets.randbelow', return_value=123456), patch('config.mailing.EmailMultiAlternatives.send', side_effect=smtplib.SMTPDataError(550, b'rejected')), self.captureOnCommitCallbacks(execute=True):
+            self.event('request-code', {'value': 'visitor@example.test', 'channel': 'email'})
+        self.assertEqual(MailDelivery.objects.get().status, 'failed')
+        self.event('verify-code', {'value': '123456'}, expected=400)
+
+
+    @override_settings(SKAYA_EMAIL_ENABLED=True, EMAIL_HOST='localhost', DEFAULT_FROM_EMAIL='skaya@example.test',
+        EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', SKAYA_MANAGER_EMAIL='manager@example.test')
+    def test_manager_failure_does_not_undo_saved_application(self):
+        import smtplib
+        self.contact()
+        with patch('config.workflow.secrets.randbelow', return_value=123456), self.captureOnCommitCallbacks(execute=True):
+            self.event('request-code', {'value': 'visitor@example.test', 'channel': 'email'})
+        self.event('verify-code', {'value': '123456'})
+        with patch('config.mailing.EmailMultiAlternatives.send', side_effect=[1, smtplib.SMTPDataError(550, b'rejected')]), self.captureOnCommitCallbacks(execute=True):
+            self.event('application', {'consent': True})
+        self.assertEqual(Application.objects.count(), 1)
+        statuses = self.client.get('/api/session/').json()['mail_status']
+        self.assertEqual(statuses['receipt'], 'accepted')
+        self.assertEqual(statuses['manager'], 'failed')
+
+    @override_settings(SKAYA_EMAIL_ENABLED=False)
+    def test_disabled_mail_never_sends_pending_delivery(self):
+        from .mailing import deliver
+        row = MailDelivery.objects.create(conversation=Conversation.objects.get(), recipient='visitor@example.test', event_key='unit:disabled', kind='code')
+        with patch('config.mailing.EmailMultiAlternatives.send') as send:
+            deliver(row.id, {'code': '123456'})
+        send.assert_not_called()
+        row.refresh_from_db()
+        self.assertEqual(row.status, 'failed')
+
+    @override_settings(SKAYA_EMAIL_ENABLED=True, EMAIL_HOST='localhost', DEFAULT_FROM_EMAIL='skaya@example.test', SKAYA_MANAGER_EMAIL='invalid-manager')
+    def test_invalid_manager_does_not_prevent_saving(self):
+        self.contact()
+        self.verify()
+        with patch('config.mailing.EmailMultiAlternatives.send') as send:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.event('application', {'consent': True})
+        send.assert_not_called()
+        self.assertEqual(Application.objects.count(), 1)
+        self.assertEqual(MailDelivery.objects.get(kind='manager').status, 'failed')
 
 
 class ProviderTests(TestCase):

@@ -77,7 +77,7 @@ def event(request):
     if not isinstance(payload, dict) or set(payload) - {'action', 'data', 'revision'}:
         raise InputError('Некорректные поля запроса.')
     action, data, revision = payload.get('action'), payload.get('data', {}), payload.get('revision')
-    if not isinstance(action, str) or not isinstance(data, dict) or set(data) - {'value', 'weak', 'consent'}:
+    if not isinstance(action, str) or not isinstance(data, dict) or set(data) - {'value', 'weak', 'consent', 'channel'}:
         raise InputError('Некорректное действие.')
     if not isinstance(revision, int) or isinstance(revision, bool):
         raise InputError('Обновите состояние диалога.')
@@ -92,6 +92,8 @@ def event(request):
     if revision != conversation.revision:
         return JsonResponse({'error': 'Диалог изменился. Состояние обновлено.', **public_state(conversation)}, status=409)
     generated = None
+    if action == 'request-code' and data.get('channel') == 'email':
+        rate(request, 'mail', 15)
     stage = conversation.state.get('stage', 'welcome')
     question = data.get('value', '')
     faq = isinstance(question, str) and bool(re.search(r'почему|сколько стоит|что такое|как выбрать|\?', question, re.I))

@@ -3,12 +3,19 @@ import json
 import re
 import secrets
 import time
+from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import transaction
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from .catalogue import CONSENT_URL, SNAPSHOT_DATE, normalize_address
-from .models import Application, CatalogueEntry, DemoAddress
+from .models import Application, CatalogueEntry, DemoAddress, MailDelivery
+from . import mailing
 
 
 class InputError(Exception):
@@ -31,11 +38,15 @@ def available(state):
 def public_state(conversation):
     state = {key: value for key, value in conversation.state.items() if not key.startswith('_')}
     state['stage'] = state.get('stage', 'welcome')
-    state['verified'] = bool(conversation.state.get('_verified_phone'))
+    channel = state.get('contact_channel', 'phone')
+    state['verified'] = bool(conversation.state.get('_verified_' + channel))
     state['retry_after'] = max(0, int(conversation.state.get('_sent_at', 0) + 60 - time.time()))
     return {'state': state, 'messages': conversation.messages, 'revision': conversation.revision,
             'addresses': list(DemoAddress.objects.values('name', 'housing', 'status')),
-            'consent_url': CONSENT_URL, 'snapshot_date': SNAPSHOT_DATE, 'sms_mode': 'demo'}
+            'consent_url': CONSENT_URL, 'snapshot_date': SNAPSHOT_DATE, 'sms_mode': 'demo',
+            'email_available': mailing.enabled(), 'manager_mail_available': bool(settings.SKAYA_MANAGER_EMAIL),
+            'mail_sandbox': settings.DEBUG and settings.EMAIL_HOST in ('127.0.0.1', 'localhost') and settings.EMAIL_PORT == 1025,
+            'mail_status': mailing.statuses(conversation)}
 
 
 def apply(conversation, action, data):
@@ -170,38 +181,87 @@ def apply(conversation, action, data):
     elif action == 'request-code':
         if stage not in ('contact', 'confirm') or not state.get('address'):
             raise InputError('Сначала укажите адрес.')
-        phone = re.sub(r'\D', '', value)
-        if len(phone) != 11 or phone[0] not in '78':
-            raise InputError('Введите российский телефон: +7 и ещё 10 цифр.')
+        if state.get('_otp_failures_total', 0) >= 10:
+            raise InputError('Лимит неверных кодов исчерпан. Начните новый диалог.', 429)
+        channel = data.get('channel', 'phone')
+        if channel not in ('phone', 'email'):
+            raise InputError('Выберите телефон или email.')
+        if channel == 'email':
+            if not mailing.enabled():
+                raise InputError('Почтовая отправка пока не настроена. Используйте демо-телефон.')
+            value = value.strip()
+            if len(value) > 254:
+                raise InputError('Email слишком длинный.')
+            try:
+                validate_email(value)
+            except ValidationError:
+                raise InputError('Введите корректный email.')
+            local, domain = value.rsplit('@', 1)
+            contact = local + '@' + domain.lower()
+            # Limit one recipient across sessions without storing it in a rate key.
+            from .models import RateWindow
+            key = salted_hmac('mail-recipient', contact.casefold() + timezone.now().strftime('%Y-%m-%dT%H')).hexdigest()
+            row, _ = RateWindow.objects.get_or_create(key=key, defaults={'expires_at': timezone.now() + timedelta(hours=2)})
+            row = RateWindow.objects.select_for_update().get(pk=row.pk)
+            if row.count >= 5:
+                raise InputError('Лимит писем для этого адреса исчерпан. Попробуйте позже.', 429)
+            row.count += 1
+            row.save(update_fields=['count'])
+        else:
+            phone = re.sub(r'\D', '', value)
+            if len(phone) != 11 or phone[0] not in '78':
+                raise InputError('Введите российский телефон: +7 и ещё 10 цифр.')
+            contact = '7' + phone[1:]
         now = int(time.time())
         if now - state.get('_sent_at', 0) < 60:
             raise InputError('Повторный код доступен через минуту.', 429)
         if state.get('_send_count', 0) >= 5:
             raise InputError('Лимит кодов для этого диалога исчерпан.', 429)
         code = str(secrets.randbelow(1000000)).zfill(6)
-        state.update(phone='7' + phone[1:], stage='contact', _verified_phone=None, _otp_hash=make_password(code),
+        state.update({channel: contact, 'contact_channel': channel, '_otp_channel': channel, '_otp_contact': contact,
+                      '_verified_phone': None, '_verified_email': None})
+        state.update(stage='contact', _otp_hash=make_password(code),
                      _otp_expires=now + 300, _sent_at=now, _otp_attempts=0, _send_count=state.get('_send_count', 0) + 1)
-        say(conversation, 'Демонстрационный код: ' + code + '. Настоящее SMS не отправлялось. Код действует 5 минут.', demo_code=code)
+        if channel == 'email':
+            delivery = MailDelivery.objects.create(conversation=conversation, kind='code', recipient=contact,
+                event_key='code:' + secrets.token_hex(16))
+            transaction.on_commit(lambda: mailing.deliver(delivery.id, {'code': code}))
+            say(conversation, 'Запрошен код на email. Статус отправки показан в форме. Код действует 5 минут.')
+        else:
+            say(conversation, 'Демонстрационный код: ' + code + '. Настоящее SMS не отправлялось. Код действует 5 минут.', demo_code=code)
     elif action == 'verify-code':
+        if state.get('_otp_failures_total', 0) >= 10:
+            raise InputError('Лимит неверных кодов исчерпан. Начните новый диалог.', 429)
         if state.get('_otp_attempts', 0) >= 5 or time.time() > state.get('_otp_expires', 0):
             raise InputError('Код истёк или исчерпаны попытки. Запросите новый.')
         state['_otp_attempts'] = state.get('_otp_attempts', 0) + 1
         if not check_password(value, state.get('_otp_hash', '')):
+            state['_otp_failures_total'] = state.get('_otp_failures_total', 0) + 1
             # Save failed attempts in the view without rolling them back.
             say(conversation, 'Неверный код. Проверьте цифры и попробуйте ещё раз.')
             return
-        state['_verified_phone'], state['stage'] = state['phone'], 'confirm'
+        channel = state.get('_otp_channel', 'phone')
+        if state.get(channel) != state.get('_otp_contact', state.get('phone')):
+            raise InputError('Контакт изменён. Запросите новый код.')
+        if channel == 'email':
+            latest = MailDelivery.objects.filter(conversation=conversation, kind='code').order_by('-created_at').first()
+            if not latest or latest.status not in ('accepted', 'unknown', 'sending'):
+                raise InputError('Письмо не отправлено. Запросите новый код.')
+        state['_verified_' + channel], state['stage'] = state[channel], 'confirm'
         state.pop('_otp_hash', None)
         state['_otp_expires'] = 0
-        say(conversation, 'Телефон подтверждён в демо-режиме. Проверьте итог и отметьте согласие, чтобы сохранить тестовую заявку.')
+        say(conversation, ('Email подтверждён.' if channel == 'email' else 'Телефон подтверждён в демо-режиме.') + ' Проверьте итог и отметьте согласие, чтобы сохранить тестовую заявку.')
     elif action == 'application':
-        if data.get('consent') is not True or not state.get('_verified_phone') or state['_verified_phone'] != state.get('phone'):
-            raise InputError('Подтвердите телефон и отметьте согласие.')
+        channel = state.get('contact_channel', 'phone')
+        if data.get('consent') is not True or not state.get('_verified_' + channel) or state['_verified_' + channel] != state.get(channel):
+            raise InputError('Подтвердите выбранный контакт и отметьте согласие.')
         if not state.get('address') or (state['address']['status'] == 'connected' and not state.get('tariff')):
             raise InputError('Сначала завершите подбор для адреса.')
         if state.get('tariff') and not any(item == state['tariff'] for item in available(state)):
             raise InputError('Условия тарифа изменились или акция завершена. Подберите тариф заново.', 409)
         snapshot = {key: state.get(key) for key in ('housing', 'address', 'needs', 'tariff', 'router', 'equipment', 'phone')}
+        if channel == 'email':
+            snapshot.update(email=state['email'], contact_channel='email')
         fingerprint = hashlib.sha256(json.dumps(snapshot, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         application, created = Application.objects.get_or_create(conversation=conversation,
             defaults={'fingerprint': fingerprint, 'snapshot': {**snapshot, 'consent_url': CONSENT_URL, 'consent_at': timezone.now().isoformat(), 'mode': 'demo'}})
@@ -210,5 +270,29 @@ def apply(conversation, action, data):
         state['stage'], state['application_id'] = 'done', str(application.id)
         if created:
             say(conversation, 'Тестовая заявка сохранена в прототипе. Номер: ' + str(application.id)[:8].upper() + '. В SkyNet она не отправлялась.', application_id=str(application.id))
+            if channel == 'email':
+                delivery = MailDelivery.objects.create(conversation=conversation, kind='receipt', recipient=state['email'], event_key='receipt:' + str(application.id))
+                tariff, equipment = state.get('tariff') or {}, state.get('equipment') or {}
+                context = {'number': str(application.id)[:8].upper(), 'address': state['address']['name'],
+                    'tariff': f"{tariff.get('name', 'Запрос на проверку / уведомление')}" + (f" · {tariff['speed']} Мбит/с · {tariff['price']} ₽/мес." if tariff else ''),
+                    'equipment': f"{equipment['name']} · {equipment['price']} ₽ однократно" if equipment else 'Свой роутер',
+                    'activation': tariff.get('activation'), 'terms': tariff.get('terms', '')}
+                transaction.on_commit(lambda: mailing.deliver(delivery.id, context))
+            if mailing.enabled() and settings.SKAYA_MANAGER_EMAIL:
+                recipient = settings.SKAYA_MANAGER_EMAIL
+                valid_recipient = True
+                try:
+                    validate_email(recipient)
+                except ValidationError:
+                    valid_recipient = False
+                manager = MailDelivery.objects.create(conversation=conversation, kind='manager', recipient=recipient if valid_recipient else '',
+                    status='pending' if valid_recipient else 'failed', event_key='manager:' + str(application.id))
+                tariff, equipment = state.get('tariff') or {}, state.get('equipment') or {}
+                manager_context = {'number': str(application.id)[:8].upper(), 'address': state['address']['name'],
+                    'tariff': tariff.get('name', 'Запрос на проверку / уведомление') + (f" · {tariff['price']} ₽/мес." if tariff else ''),
+                    'equipment': equipment.get('name', 'Свой роутер'), 'activation': tariff.get('activation'),
+                    'terms': tariff.get('terms', ''), 'contact': state[channel], 'channel': channel}
+                if valid_recipient:
+                    transaction.on_commit(lambda: mailing.deliver(manager.id, manager_context))
     else:
         raise InputError('Неизвестное действие.')

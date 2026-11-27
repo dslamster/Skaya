@@ -34,6 +34,8 @@ export default function App() {
   const history = useRef(null);
   const [open, setOpen] = useState(new URLSearchParams(window.location.search).has('open'));
   const [draft, setDraft] = useState('');
+  const [showTopics, setShowTopics] = useState(false);
+  const topicsTitle = useRef(null);
   const {bundle, busy, error, send, load} = useAssistant(open);
   const messages = bundle?.messages || [];
   const [siteConfig, setSiteConfig] = useState({primaryUrl: 'https://skynet.ru/', secondaryUrl: '', primaryLabel: 'Сайт SkyNet', secondaryLabel: 'Новый концепт'});
@@ -67,8 +69,9 @@ export default function App() {
     if (!open && dialog.current.open) dialog.current.close();
   }, [open]);
   useEffect(() => {
-    if (bundle) requestAnimationFrame(() => history.current?.scrollTo({top: history.current.scrollHeight, behavior: 'instant'}));
-  }, [bundle?.revision]);
+    if (bundle) requestAnimationFrame(() => history.current?.scrollTo({top: showTopics ? 0 : history.current.scrollHeight, behavior: 'instant'}));
+    if (showTopics) topicsTitle.current?.focus();
+  }, [bundle?.revision, showTopics]);
 
   function closeChat() {setOpen(false);}
   function handleDialogKeyDown(event) {
@@ -82,13 +85,13 @@ export default function App() {
     controls[next].focus();
   }
   async function selectTopic(id) {
-    await send({connect: 'start', address: 'address-topic', tariff: 'tariff-topic', router: 'router-topic', promo: 'promo'}[id]);
+    if (await send({connect: 'start', address: 'address-topic', tariff: 'tariff-topic', router: 'router-topic', promo: 'promo'}[id])) setShowTopics(false);
   }
   async function submit(event) {
     event.preventDefault();
     const text = draft.trim();
     if (!text) return;
-    if (await send('text', {value: text})) setDraft('');
+    if (await send('text', {value: text})) {setDraft(''); setShowTopics(false);}
   }
   if (isDiagnostic) return <Diagnostics/>;
 
@@ -104,15 +107,18 @@ export default function App() {
       <span className="launcher-name">Спросить Скаю <ArrowUp size={13}/></span>
     </div>
     <dialog ref={dialog} className="chat-window" aria-labelledby="chat-title" onKeyDown={handleDialogKeyDown} onCancel={event => {event.preventDefault(); closeChat();}} onClose={() => {if (!dialog.current?.open) launcher.current?.focus();}} onClick={event => {if (event.target === dialog.current) {const rect = dialog.current.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeChat();}}}>
-      <header className="chat-header"><div className="header-symbol"><Sparkles size={20}/></div><div className="header-title"><h2 id="chat-title">Виртуальный помощник</h2><span>Ская · на вашей волне</span></div>{messages.length > 0 && <button className="icon-button" aria-label="Начать новый диалог" disabled={busy} onClick={() => {send('reset'); setDraft('');}}><RotateCcw size={18}/></button>}<button className="icon-button minimize" aria-label="Свернуть чат" onClick={closeChat} autoFocus><Minus size={21}/></button></header>
+      <header className="chat-header"><div className="header-symbol"><Sparkles size={20}/></div><div className="header-title"><h2 id="chat-title">Виртуальный помощник</h2><span>Ская · на вашей волне</span></div>{messages.length > 0 && <button className="icon-button" aria-label="Выбрать тему" title="Выбрать тему" disabled={busy || showTopics} onClick={() => setShowTopics(true)}><House size={19}/></button>}<button className="icon-button minimize" aria-label="Свернуть чат" onClick={closeChat} autoFocus><Minus size={21}/></button></header>
       <div ref={history} className="chat-scroll" tabIndex={0} aria-label="История диалога">
-        {messages.length === 0 ? <div className="welcome">
+        {(messages.length === 0 || showTopics) && <div className="welcome">
           <div className="welcome-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><span className="art-dot dot-one"/><span className="art-dot dot-two"/><Mascot/><span className="art-spark"><Sparkles size={17}/></span></div>
-          <p className="eyebrow">ДАВАЙТЕ ЗНАКОМИТЬСЯ</p><h1>Привет, я Ская<span>!</span></h1><p className="welcome-description">Помогу разобраться с домашним<br className="desktop-break"/> интернетом SkyNet.</p>
+          <p className="eyebrow">{showTopics ? 'ВЫБЕРЕМ НОВУЮ ТЕМУ' : 'ДАВАЙТЕ ЗНАКОМИТЬСЯ'}</p><h1 ref={topicsTitle} tabIndex={-1}>{showTopics ? 'Чем помочь?' : <>Привет, я Ская<span>!</span></>}</h1><p className="welcome-description">{showTopics ? 'История и текущий шаг сохранены.' : <>Помогу разобраться с домашним<br className="desktop-break"/> интернетом SkyNet.</>}</p>
+          {showTopics && <button className="resume-conversation" onClick={() => setShowTopics(false)}><ArrowRight size={17}/>Вернуться к текущему шагу</button>}
           <button className="connect-button" disabled={busy} onClick={() => selectTopic('connect')}><span className="connect-icon"><House size={22}/></span><span>Подключить интернет<small>Найдём вариант для вашего дома</small></span><ArrowRight size={21}/></button>
           <p className="topics-label">Выберите тему или напишите свой вопрос</p>
           <div className="topics-grid">{topics.map(({id, label, icon: Icon}) => <button className="topic-button" disabled={busy} key={id} onClick={() => selectTopic(id)}><Icon size={19}/><span>{label}</span><ArrowRight className="topic-arrow" size={15}/></button>)}</div>
-        </div> : <div className="conversation"><div className="conversation-marker"><span/> Начало разговора</div>
+          {showTopics && <button className="text-button new-conversation" disabled={busy} onClick={async () => {if (await send('reset')) {setDraft(''); setShowTopics(false);}}}><RotateCcw size={15}/>Начать новый диалог</button>}
+        </div>}
+        {messages.length > 0 && <div className="conversation" hidden={showTopics}><div className="conversation-marker"><span/> Начало разговора</div>
           <div className="messages" role="log" aria-label="Сообщения">{messages.map((message, index) => <div key={index} className={`message-row ${message.role}`}>{message.role === 'assistant' && <span className="message-avatar"><Mascot/></span>}<div className="message-bubble">{message.role === 'assistant' && <span className="message-author">Ская</span>}<p>{message.text}</p></div></div>)}</div>
           <FlowControls bundle={bundle} busy={busy} send={send}/>
         </div>}

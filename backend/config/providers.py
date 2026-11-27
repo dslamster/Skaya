@@ -8,6 +8,7 @@ from urllib.request import Request, urlopen
 
 def answer(question, facts):
     question = re.sub(r'(?:\+?7|8)[\s()\d-]{10,}', '[телефон скрыт]', question)[:1200]
+    question = re.sub(r'[^\s@]+@[^\s@]+', '[email скрыт]', question)
     instructions = (
         'Ты Ская, помощница SkyNet. Отвечай кратко и по-русски только о домашнем интернете, '
         'тарифах, роутерах и подключении. На посторонние темы вежливо возвращай к подключению. '
