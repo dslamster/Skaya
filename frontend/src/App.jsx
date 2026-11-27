@@ -130,7 +130,7 @@ export default function App() {
     </div>
     <dialog ref={dialog} className={`chat-window${expanded ? ' chat-expanded' : ''}`} aria-labelledby="chat-title" onKeyDown={handleDialogKeyDown} onCancel={event => {event.preventDefault(); closeChat();}} onClose={() => {if (!dialog.current?.open) launcher.current?.focus();}} onClick={event => {if (event.target === dialog.current) {const rect = dialog.current.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeChat();}}}>
       <header className="chat-header">
-        <div className="header-symbol"><Sparkles size={20}/></div>
+        <div className="header-symbol"><img src="/skynet-logo.svg" width="205" height="120" alt="SkyNet"/></div>
         <div className="header-title"><h2 id="chat-title">Виртуальный помощник</h2><span>Ская · на вашей волне</span></div>
         <div className="header-actions">
           {messages.length > 0 && <button className="icon-button" aria-label="Выбрать тему" title="Выбрать тему" disabled={busy || showTopics} onClick={() => setShowTopics(true)}><House size={19}/></button>}

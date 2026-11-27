@@ -29,6 +29,14 @@ const path = require('path');
       for(let i=0;i<buttons.length;i++){if(buttons[i].width<44||buttons[i].height<44||buttons[i].right>width||i&&buttons[i].left<buttons[i-1].right)throw new Error('Header buttons overlap');}
       const headerFits=await page.locator('.chat-header').evaluate(element=>element.scrollWidth<=element.clientWidth);
       if(!headerFits)throw new Error('Header overflows');
+      const brandFits=await page.locator('.header-symbol img').evaluate(image=>{
+        const r=image.getBoundingClientRect();
+        const title=document.querySelector('.header-title');
+        const heading=title.querySelector('h2');
+        const actions=document.querySelector('.header-actions').getBoundingClientRect();
+        return image.complete&&image.naturalWidth===205&&image.naturalHeight===120&&r.width>0&&Math.abs(r.width/r.height-205/120)<.02&&heading.scrollWidth<=heading.clientWidth&&title.getBoundingClientRect().right<=actions.left;
+      });
+      if(!brandFits)throw new Error('Logo distorted/hidden or title overlaps controls');
       await page.screenshot({path:path.join(output,`expanded-${width}.png`)});
       await page.getByRole('button',{name:'Вернуть обычный размер',exact:true}).press('Space');
       const restored=await page.locator('dialog').boundingBox();
