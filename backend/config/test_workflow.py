@@ -133,6 +133,68 @@ class WorkflowTests(TestCase):
         self.assertEqual(self.bundle['state']['stage'], 'address')
         self.assertNotIn('address', self.bundle['state'])
 
+    @patch('config.api.providers.answer')
+    def test_greeting_and_identity_do_not_need_model(self, answer):
+        self.event('text', {'value': 'привет'})
+        self.assertIn('Здравствуйте', self.bundle['messages'][-1]['text'])
+        self.assertTrue(self.bundle['messages'][-1]['conversational'])
+        for question in ('Кто ты?', 'Ты кто?', 'Расскажи о себе'):
+            self.event('text', {'value': question})
+            self.assertIn('виртуальный помощник Ская', self.bundle['messages'][-1]['text'])
+        self.assertEqual(self.bundle['state']['stage'], 'welcome')
+        answer.assert_not_called()
+
+    def test_social_messages_never_become_address_needs_or_router(self):
+        self.event('start')
+        self.event('housing', {'value': 'flat'})
+        self.event('text', {'value': 'привет'})
+        self.assertNotIn('address', self.bundle['state'])
+        self.event('text', {'value': 'Есенина улица 1 к 2'})
+        self.assertEqual(self.bundle['state']['stage'], 'needs')
+        self.event('text', {'value': 'спасибо'})
+        self.assertEqual(self.bundle['state']['stage'], 'needs')
+        self.event('text', {'value': 'Нас 4 человека, фильмы и игры'})
+        self.assertEqual(self.bundle['state']['stage'], 'tariff')
+        self.event('tariff', {'value': 'want-1000'})
+        self.event('text', {'value': 'Кто ты'})
+        self.assertEqual(self.bundle['state']['stage'], 'router')
+        self.assertNotIn('router', self.bundle['state'])
+        self.event('text', {'value': 'TP-Link TL-WR841N'})
+        self.assertEqual(self.bundle['state']['router']['limit'], 100)
+
+    @patch('config.api.providers.answer', return_value={'text': 'Да, это одно устройство.', 'provider': 'cloudru'})
+    def test_question_preserves_selection_and_passes_safe_context(self, answer):
+        self.contact()
+        conversation = Conversation.objects.get(pk=self.client.session['cid'])
+        conversation.state['phone'] = '79001112233'
+        conversation.state['email'] = 'private@example.test'
+        conversation.state['_code'] = 'private-hash'
+        conversation.save()
+        before = self.client.get('/api/session/').json()['state']
+        self.event('text', {'value': 'маршрутизатор — это роутер и есть?'})
+        self.assertEqual(self.bundle['state'], before)
+        self.assertTrue(self.bundle['messages'][-1]['conversational'])
+        context = answer.call_args.args[2]
+        self.assertEqual(context['tariff']['key'], 'want-1000')
+        self.assertEqual(context['equipment']['key'], 'deco-m4-3')
+        serialized = json.dumps(context, ensure_ascii=False)
+        for private in ('Есенина', '79001112233', 'private@example.test', 'private-hash'):
+            self.assertNotIn(private, serialized)
+
+    @patch('config.api.providers.answer', return_value={'text': 'Уточним, что важно.', 'provider': 'cloudru'})
+    def test_clarification_without_question_mark_does_not_advance_needs(self, answer):
+        self.choose_address()
+        self.event('text', {'value': 'не понимаю разницу'})
+        self.assertEqual(self.bundle['state']['stage'], 'needs')
+        answer.assert_called_once()
+
+    @patch.dict(os.environ, {'CLOUDRU_API_KEY': '', 'OPENAI_API_KEY': ''})
+    def test_knowledge_fallback_answers_instead_of_only_menu(self):
+        self.event('text', {'value': 'маршрутизатор это роутер?'})
+        self.assertIn('названия одного устройства', self.bundle['messages'][-1]['text'])
+        self.event('text', {'value': 'Дорогой роутер для плотных стен'})
+        self.assertIn('сама по себе этого не гарантирует', self.bundle['messages'][-1]['text'])
+
 
     @override_settings(SKAYA_EMAIL_ENABLED=True, EMAIL_HOST='localhost', DEFAULT_FROM_EMAIL='skaya@example.test',
         EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', SKAYA_MANAGER_EMAIL='manager@example.test')

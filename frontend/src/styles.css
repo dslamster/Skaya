@@ -108,6 +108,10 @@ button:disabled { cursor: default; }
 .diagnostics [role=status] { font-size: 16px; }
 
 .flow-controls { margin-top: 18px; }
+.conversation-resume { margin: 24px 0 0 38px; }
+.conversation-resume button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 12px 14px; border: 1px solid #cddfc1; border-radius: 12px; background: #f5faef; color: #346323; text-align: left; font: inherit; font-size: 14px; font-weight: 700; }
+.conversation-resume button:hover { background: #eaf5df; }
+.conversation-resume p { margin: 12px 0 0; color: #60715a; font-size: 12px; line-height: 1.6; }
 .flow-controls .quick-replies { margin-left: 0; }
 .flow-panel, .order-summary { border: 1px solid var(--line); border-radius: 18px; padding: 18px; background: #fafcf7; margin: 14px 0; }
 .flow-panel label:not(.check-row) { display: block; font-size: 13px; font-weight: 700; margin: 0 0 8px; }

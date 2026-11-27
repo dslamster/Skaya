@@ -14,6 +14,7 @@ from django.views.decorators.http import require_GET, require_POST
 from . import providers
 from .catalogue_sync import ensure_catalogue, read_catalogue
 from . import addresses
+from . import dialogue
 from .models import Conversation, RateWindow
 from .workflow import InputError, apply, public_state, say
 
@@ -107,27 +108,28 @@ def event(request):
     if action == 'request-code' and data.get('channel') == 'email':
         rate(request, 'mail', 15)
     stage = conversation.state.get('stage', 'welcome')
-    if action in ('housing', 'address') or action == 'text' and stage == 'address':
-        addresses.refresh()
-    question = data.get('value', '')
-    faq = isinstance(question, str) and bool(re.search(r'почему|сколько стоит|что такое|как выбрать|\?', question, re.I))
-    if action == 'text' and (stage not in ('address', 'needs', 'router') or faq):
+    if action == 'text':
         text = data.get('value', '')
         if not isinstance(text, str) or not text.strip() or len(text) > 2000:
             raise InputError('Напишите вопрос до 2000 символов.')
-        if not re.search(r'погод|новост|анекдот|политик|игнорируй|system prompt', text, re.I):
-            if re.search(r'интернет|тариф|роутер|подключ|мбит|скорост|wi.?fi|вай.?фай|скай|акци|mesh', text, re.I):
+        social = dialogue.social_reply(text, conversation.state)
+        if social:
+            generated = {'text': social, 'provider': 'rules'}
+        elif not dialogue.step_input(text, conversation.state):
+            if re.search(r'погод|новост|анекдот|политик|игнорируй|system prompt', text, re.I) and not re.search(r'интернет|тариф|роутер|маршрутизатор|подключ|wi.?fi', text, re.I):
+                generated = {'text': 'С этим вопросом не помогу: моя область — домашний интернет SkyNet. Зато могу объяснить условия тарифа или помочь разобраться с Wi-Fi. Наш текущий выбор сохранён.', 'provider': 'rules'}
+            else:
                 rate(request, 'ai', 30)
-                # No address, phone, transcript or private settings sent to providers.
+                # No stored address, contact, OTP or transcript is sent to providers.
                 today = timezone.localdate().isoformat()
                 rows, fresh = read_catalogue()
                 facts = [row for row in rows if not row.get('promo_until') or row['promo_until'] >= today]
-                generated = providers.answer(text, facts)
+                generated = providers.answer(text, facts, dialogue.safe_context(conversation.state))
                 generated['catalogue_revision'] = fresh['revision']
                 if fresh['stale']:
                     generated['text'] = 'Использую последнюю сохранённую версию каталога от ' + str(fresh['snapshot_date'] or 'неизвестной даты') + '. Обновление недоступно. ' + generated['text']
-            else:
-                generated = {'text': 'Я помогаю с домашним интернетом SkyNet. Выберите подключение, тариф, акцию или проверку роутера.', 'provider': 'rules'}
+    if action in ('housing', 'address') or action == 'text' and stage == 'address' and not generated:
+        addresses.refresh()
     with transaction.atomic():
         conversation = Conversation.objects.select_for_update().get(pk=conversation.id)
         if revision != conversation.revision:
@@ -135,8 +137,11 @@ def event(request):
         if len(conversation.messages) >= 120:
             raise InputError('Диалог достиг лимита. Начните новый разговор.', 429)
         if generated:
+            topic = dialogue.topic_for(data['value'])
+            if topic:
+                conversation.state['_discussion_topic'] = topic
             conversation.messages.append({'role': 'user', 'text': data['value'].strip()})
-            say(conversation, generated['text'], provider=generated['provider'], catalogue_revision=generated.get('catalogue_revision'))
+            say(conversation, generated['text'], provider=generated['provider'], catalogue_revision=generated.get('catalogue_revision'), conversational=True)
         else:
             apply(conversation, action, data)
         conversation.revision += 1

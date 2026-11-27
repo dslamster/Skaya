@@ -1,0 +1,81 @@
+"""Conversational replies and conservative separation from structured form input."""
+import re
+
+
+def social_reply(text, state):
+    value = re.sub(r'[!?.,:;—–-]+', ' ', text.lower().replace('ё', 'е')).strip()
+    value = re.sub(r'\s+', ' ', value)
+    if re.fullmatch(r'(?:ну |о )?(?:привет(?:ик)?|здравствуй(?:те)?|доброе утро|добрый день|добрый вечер|доброго дня|хай|салют)(?: ская)?', value):
+        return 'Здравствуйте! Я Ская, виртуальный помощник SkyNet. Помогу с домашним интернетом: разобраться в тарифах, проверить адрес или роутер. С чего начнём?' if state.get('stage', 'welcome') == 'welcome' else 'Здравствуйте! Рада продолжить. Наш подбор сохранён — можно задать вопрос или вернуться к текущему шагу.'
+    if re.fullmatch(r'(?:а )?(?:кто ты(?: такая)?|ты кто|кто такая ская|как тебя зовут|представься|расскажи о себе|что ты умеешь|что ты можешь|чем (?:ты )?можешь помочь|ты (?:бот|человек|ии|живая))', value):
+        return 'Я виртуальный помощник Ская. Помогаю физическим лицам разобраться с домашним интернетом SkyNet: проверить адрес, сравнить тарифы и акции, понять ограничения роутера и собрать подходящий комплект. Я ИИ, а не человек. Если чего-то не знаю, скажу об этом.'
+    if re.fullmatch(r'(?:большое )?(?:спасибо(?: большое)?|благодарю|спасибки|понятно спасибо|все понятно|ок|окей|понятно)', value):
+        return 'Пожалуйста! Если появится вопрос — спрашивайте. Можем продолжить с того места, где остановились.'
+    if re.fullmatch(r'(?:а )?как (?:у тебя )?дела(?: ская)?', value):
+        return 'Я на связи и готова помочь! Что хотите узнать о домашнем интернете?'
+    return None
+
+
+def step_input(text, state):
+    """Only unambiguous answers may advance a workflow; questions never become addresses/models."""
+    value = text.lower().strip()
+    if '?' in value or re.search(r'\b(?:почему|зачем|как|кто|что|сколько|какой|какая|какие|чем|объясни|расскажи|подскажи)\b', value):
+        return False
+    stage = state.get('stage', 'welcome')
+    if stage == 'address':
+        return bool(re.search(r'\d', value)) and not re.search(r'роутер|маршрутизатор|мбит|тариф|руб|цен|гигабит', value)
+    if stage == 'router':
+        return bool(re.fullmatch(r'(?:не знаю(?: модель)?|роутера нет|нет роутера|свой роутер)', value)
+                    or re.fullmatch(r'[a-zа-я][a-zа-я\d ._/-]{1,75}', value) and re.search(r'\d', value)
+                    and not re.search(r'цен|руб|стоит|дорог|дешев|стен|комнат|лучше|хуже|мбит|скорост', value))
+    if stage == 'needs':
+        return bool(re.search(r'семь[яе]|нас\s*\d|\d\s*человек|живу один|один человек|созвон|смотр\w* (?:видео|фильм)|игра\w*|большие загрузки|тяжелые файлы|тяжёлые файлы', value))
+    return False
+
+
+def safe_context(state):
+    # No address, contact, OTP or transcript. Only categorical workflow facts.
+    result = {key: state[key] for key in ('stage', 'housing', 'needs') if key in state}
+    if state.get('_discussion_topic') in ('coverage', 'router', 'tariff', 'connection'):
+        result['discussion_topic'] = state['_discussion_topic']
+    for key in ('tariff', 'equipment'):
+        if state.get(key):
+            result[key] = {field: state[key][field] for field in ('key', 'name', 'price', 'speed') if field in state[key]}
+    if state.get('router'):
+        result['router'] = {key: state['router'].get(key) for key in ('limit', 'weak')}
+    return result
+
+
+def topic_for(text):
+    if re.search(r'стен|покрыти|слаб\w* сигнал|дальн\w* комнат|mesh', text, re.I):
+        return 'coverage'
+    if re.search(r'роутер|маршрутизатор|wi.?fi|вай.?фай', text, re.I):
+        return 'router'
+    if re.search(r'тариф|акци|мбит|гигабит|скорост', text, re.I):
+        return 'tariff'
+    if re.search(r'подключ|адрес', text, re.I):
+        return 'connection'
+    return None
+
+
+def fallback(question, facts, context):
+    """Useful bounded answers when generation is unavailable; never fabricate catalogue facts."""
+    value = question.lower()
+    if re.search(r'не\s*(?:понимаю|понял|поняла|понятно)|объясни|поясни', value) and context.get('stage') == 'needs':
+        return 'Давайте проще. Мы выбираем скорость под вашу нагрузку: сколько человек одновременно смотрят видео, созваниваются или скачивают файлы. Самый быстрый тариф нужен не всем. Можно начать с количества людей и привычных задач; кнопки ниже — лишь готовые примеры.'
+    if re.search(r'маршрутизатор', value) and re.search(r'роутер|это|такое', value):
+        return 'Да, маршрутизатор и роутер — названия одного устройства. Оно распределяет интернет между устройствами по кабелю и Wi-Fi.'
+    if re.search(r'стен|слаб\w* (?:сигнал|wi)|покрыти|дальн\w* комнат', value):
+        return 'Понимаю: хочется, чтобы Wi-Fi уверенно работал во всех комнатах. Высокая цена роутера сама по себе этого не гарантирует. Важны материал стен, планировка и расположение устройства; иногда помогает Mesh из нескольких точек. Смена тарифа сама по себе покрытие не улучшит. Без этих деталей не буду советовать дорогой комплект.'
+    if re.search(r'дешев|дорог|бюджет|цен|стоит', value):
+        housing = context.get('housing', 'flat')
+        equipment = bool(re.search(r'роутер|маршрутизатор|комплект|mesh', value) or context.get('discussion_topic') in ('router', 'coverage') and not re.search(r'тариф|мбит|гигабит', value))
+        rows = [row for row in facts if ('speed' not in row if equipment else row.get('housing') == housing) and isinstance(row.get('price'), (int, float))]
+        rows.sort(key=lambda row: row['price'])
+        if rows:
+            row = rows[0]
+            unit = ' ₽ однократно' if equipment else ' ₽/мес.'
+            return 'Давайте сравним по цене и задачам. В сохранённом каталоге ' + row['name'] + ' — ' + str(row['price']) + unit + ' Это не значит, что он подходит именно вам: нужно учесть ' + ('покрытие и возможности устройств.' if equipment else 'условия акции и доступность по адресу.')
+    if re.search(r'роутер|маршрутизатор|wi.?fi|вай.?фай|скорост|мбит|гигабит', value):
+        return 'Скорость тарифа, возможности роутера и покрытие Wi-Fi связаны, но отвечают за разное. Тариф задаёт предел подключения, а слабый сигнал в комнате может быть связан с расстоянием, стенами и помехами. Напишите, что именно хочется улучшить — скорость загрузки или сигнал в комнатах.'
+    return 'Хочу правильно вас понять. Вы спрашиваете об условиях тарифа, подключении дома или работе Wi-Fi? Уточните, что важно, — продолжим с учётом вашего выбора.'
