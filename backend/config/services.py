@@ -1,0 +1,70 @@
+"""Shared conversation actions for website and MCP. Transport never owns business rules."""
+import re
+from django.db import transaction
+from django.utils import timezone
+from . import providers, addresses, dialogue
+from .catalogue_sync import ensure_catalogue, read_catalogue
+from .models import Conversation
+from .workflow import InputError, apply, public_state, say
+
+
+def execute_event(conversation, action, data, revision, rate, guard=None):
+    if not isinstance(action, str) or not isinstance(data, dict) or set(data) - {'value', 'weak', 'consent', 'channel'}:
+        raise InputError('Некорректное действие.')
+    if not isinstance(revision, int) or isinstance(revision, bool):
+        raise InputError('Обновите состояние диалога.')
+    rate('events', 180)
+    if guard:
+        with transaction.atomic():
+            guard()
+    ensure_catalogue()
+    if revision != conversation.revision:
+        raise InputError('Диалог изменился. Прочитайте текущее состояние и повторите действие.', 409)
+    generated = None
+    if action == 'request-code' and data.get('channel') == 'email':
+        rate('mail', 15)
+    stage = conversation.state.get('stage', 'welcome')
+    if action == 'text':
+        text = data.get('value', '')
+        if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+            raise InputError('Напишите вопрос до 2000 символов.')
+        social = dialogue.social_reply(text, conversation.state)
+        if re.search(r'\bMCP\b', text, re.I):
+            generated = {'text': 'Конечно! Пришлю адрес MCP-сервера и личный ключ на вашу почту. С ним ваш ИИ-агент сможет продолжить этот диалог со Скаей.', 'provider': 'rules', 'form': 'mcp'}
+        elif social:
+            generated = {'text': social, 'provider': 'rules'}
+        elif not dialogue.step_input(text, conversation.state):
+            if re.search(r'погод|новост|анекдот|политик|игнорируй|system prompt', text, re.I) and not re.search(r'интернет|тариф|роутер|маршрутизатор|подключ|wi.?fi', text, re.I):
+                generated = {'text': 'С этим вопросом не помогу: моя область — домашний интернет SkyNet. Зато могу объяснить условия тарифа или помочь разобраться с Wi-Fi. Наш текущий выбор сохранён.', 'provider': 'rules'}
+            else:
+                rate('ai', 30)
+                today = timezone.localdate().isoformat()
+                rows, fresh = read_catalogue()
+                facts = [row for row in rows if not row.get('promo_until') or row['promo_until'] >= today]
+                generated = providers.answer(text, facts, dialogue.safe_context(conversation.state))
+                generated['catalogue_revision'] = fresh['revision']
+                if fresh['stale']:
+                    generated['text'] = 'Использую последнюю сохранённую версию каталога от ' + str(fresh['snapshot_date'] or 'неизвестной даты') + '. Обновление недоступно. ' + generated['text']
+    if action in ('housing', 'address') or action == 'text' and stage == 'address' and not generated:
+        addresses.refresh()
+    with transaction.atomic():
+        if guard:
+            guard()
+        current = Conversation.objects.select_for_update().get(pk=conversation.pk)
+        if revision != current.revision:
+            raise InputError('Диалог изменился. Прочитайте текущее состояние и повторите действие.', 409)
+        if len(current.messages) >= 120:
+            raise InputError('Диалог достиг лимита. Начните новый разговор.', 429)
+        if generated:
+            topic = dialogue.topic_for(data['value'])
+            if topic:
+                current.state['_discussion_topic'] = topic
+            current.messages.append({'role': 'user', 'text': data['value'].strip()})
+            say(current, generated['text'], provider=generated['provider'], catalogue_revision=generated.get('catalogue_revision'), conversational=True)
+            if generated.get('form'):
+                current.messages[-1]['form'] = generated['form']
+        else:
+            apply(current, action, data)
+        current.revision += 1
+        current.save(update_fields=['state', 'messages', 'revision'])
+    return public_state(current)

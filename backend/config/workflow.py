@@ -15,7 +15,7 @@ from django.utils.crypto import salted_hmac
 
 from .catalogue import CONSENT_URL, SNAPSHOT_DATE, normalize_address
 from .models import Application, CatalogueEntry, DemoAddress, MailDelivery
-from . import mailing
+from . import mailing, mcp_config
 from .catalogue_sync import info as catalogue_info
 from . import addresses
 
@@ -42,6 +42,13 @@ def same_terms(left, right):
     return {k: v for k, v in left.items() if k not in ignored} == {k: v for k, v in right.items() if k not in ignored}
 
 
+def application_snapshot(state):
+    snapshot = {key: state.get(key) for key in ('housing', 'address', 'needs', 'tariff', 'router', 'equipment', 'phone')}
+    if state.get('contact_channel', 'phone') == 'email':
+        snapshot.update(email=state['email'], contact_channel='email')
+    return snapshot
+
+
 def public_state(conversation):
     state = {key: value for key, value in conversation.state.items() if not key.startswith('_')}
     state['stage'] = state.get('stage', 'welcome')
@@ -54,7 +61,8 @@ def public_state(conversation):
             'email_available': mailing.enabled(), 'manager_mail_available': bool(settings.SKAYA_MANAGER_EMAIL),
             'mail_sandbox': settings.DEBUG and settings.EMAIL_HOST in ('127.0.0.1', 'localhost') and settings.EMAIL_PORT == 1025,
             'mail_status': mailing.statuses(conversation), 'catalogue': catalogue_info(),
-            'address_live_enabled': settings.SKAYA_ADDRESS_LIVE_ENABLED}
+            'address_live_enabled': settings.SKAYA_ADDRESS_LIVE_ENABLED,
+            'mcp_available': mcp_config.ENABLED and mailing.enabled()}
 
 
 def apply(conversation, action, data):
@@ -97,6 +105,12 @@ def apply(conversation, action, data):
         else:
             state['stage'] = 'housing'
             say(conversation, 'Где хотите подключить интернет?' + (' Проверим возможность подключения по вашему адресу.' if settings.SKAYA_ADDRESS_LIVE_ENABLED else ' Проверка доступности в этом режиме учебная.'))
+    elif action == 'mcp-intro':
+        say(conversation, 'Можем продолжить в вашем ИИ-агенте. Введите email — пришлю адрес MCP-сервера и личный ключ. Этот ключ даст доступ к нашему текущему диалогу, подбору и тестовым заявкам. Не пересылайте его другим людям.', form='mcp')
+    elif action == 'mcp-access':
+        from .mcp_access import issue
+        issue(conversation, value)
+        say(conversation, 'Запросила письмо с доступом на указанную почту. Результат отправки показан ниже. Наш текущий подбор сохранён.', form='mcp')
     elif action == 'router-topic':
         state['stage'] = 'router'
         say(conversation, 'Напишите модель роутера или выберите пример ниже. Если сигнал слабый в комнатах, отметьте это отдельно.')
@@ -273,9 +287,7 @@ def apply(conversation, action, data):
             raise InputError('Подтвердите выбранный контакт и отметьте согласие.')
         if not state.get('address') or (state['address']['status'] == 'connected' and not state.get('tariff')):
             raise InputError('Сначала завершите подбор для адреса.')
-        snapshot = {key: state.get(key) for key in ('housing', 'address', 'needs', 'tariff', 'router', 'equipment', 'phone')}
-        if channel == 'email':
-            snapshot.update(email=state['email'], contact_channel='email')
+        snapshot = application_snapshot(state)
         fingerprint = hashlib.sha256(json.dumps(snapshot, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         previous = Application.objects.filter(conversation=conversation).first()
         if previous:

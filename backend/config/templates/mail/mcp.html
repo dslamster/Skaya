@@ -1,0 +1,19 @@
+<h1 style="font-size:26px;margin:0 0 16px">{% if kind == 'mcp_access' %}Продолжим разговор в вашем агенте{% else %}Подтвердим выбранный комплект{% endif %}</h1>
+{% if kind == 'mcp_access' %}
+<p style="line-height:1.7">Подключите Скаю к ИИ-агенту, который поддерживает MCP Streamable HTTP и заголовок Authorization.</p>
+<p style="line-height:1.7"><b>Адрес сервера</b><br><span style="word-break:break-all">{{ endpoint }}</span></p>
+<p style="line-height:1.7"><b>Личный ключ</b><br><span style="font-family:monospace;word-break:break-all;user-select:all">{{ mcp_key }}</span></p>
+<p style="line-height:1.7">Заголовок: <b>Authorization: Bearer &lt;личный ключ&gt;</b></p>
+<p style="font-size:13px;line-height:1.7;color:#647263">Ключ действует до {{ expires_at }} по Москве. Он открывает наш текущий диалог и позволяет продолжить подбор. Не пересылайте письмо посторонним. Сохранение тестовой заявки требует отдельного подтверждения по почте. Заявки в SkyNet и настоящие SMS не отправляются.</p>
+{% else %}
+<p style="line-height:1.7">Проверьте итог. Передайте код своему агенту, только если хотите сохранить именно эту тестовую заявку и отправить письма о выборе. В SkyNet она не передаётся.</p>
+<table role="presentation" width="100%" cellpadding="12" cellspacing="0" style="background:#eff8e9;border-radius:16px;line-height:1.7">
+<tr><td><b>Адрес</b><br>{{ summary.address.name }}</td></tr>
+<tr><td><b>Тариф</b><br>{{ summary.tariff.name|default:'Запрос на проверку / уведомление' }}{% if summary.tariff %} · {{ summary.tariff.price }} ₽/мес.{% endif %}</td></tr>
+<tr><td><b>Оборудование</b><br>{{ summary.equipment.name|default:'Свой роутер' }}{% if summary.equipment %} · {{ summary.equipment.price }} ₽{% endif %}</td></tr>
+</table>
+{% if summary.tariff %}<p style="line-height:1.7">{{ summary.tariff.terms }}{% if summary.tariff.activation %}<br>Для активации внести {{ summary.tariff.activation }} ₽ на счёт.{% endif %}</p>{% endif %}
+<p style="line-height:1.7">Контакт: {{ summary.email|default:summary.phone }}<br><a href="{{ consent_url }}" style="color:#326e22">Согласие на обработку персональных данных</a></p>
+<p style="padding:24px;text-align:center;font-size:36px;font-weight:bold;letter-spacing:8px">{{ code }}</p>
+<p style="font-size:13px;line-height:1.7;color:#647263">Код действует 5 минут и подтверждает только этот выбор. При изменении условий потребуется новый код.</p>
+{% endif %}

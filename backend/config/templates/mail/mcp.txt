@@ -1,0 +1,19 @@
+{% if kind == 'mcp_access' %}
+Продолжим разговор в вашем агенте
+MCP Streamable HTTP: {{ endpoint }}
+Authorization: Bearer {{ mcp_key }}
+Ключ действует до {{ expires_at }} по Москве и даёт доступ к нашему текущему диалогу, подбору и тестовым заявкам. Не пересылайте ключ посторонним.
+Поддерживается MCP-клиент с HTTP и заголовком Authorization; OAuth пока не подключён.
+{% else %}
+Подтвердим выбранный комплект
+Адрес: {{ summary.address.name }}
+Тариф: {{ summary.tariff.name|default:'Запрос на проверку / уведомление' }}{% if summary.tariff %} · {{ summary.tariff.price }} ₽/мес.{% endif %}
+Оборудование: {{ summary.equipment.name|default:'Свой роутер' }}{% if summary.equipment %} · {{ summary.equipment.price }} ₽{% endif %}
+Код подтверждения заявки: {{ code }}
+Условия: {{ summary.tariff.terms }}{% if summary.tariff.activation %} Внесение на счёт для активации: {{ summary.tariff.activation }} ₽.{% endif %}
+Контакт: {{ summary.email|default:summary.phone }}
+Согласие на обработку персональных данных: {{ consent_url }}
+Код действует 5 минут. Передайте его своему агенту только для подтверждения этого выбора и отправки писем. При изменении условий нужен новый код.
+{% endif %}
+Заявки в SkyNet и настоящие SMS не отправляются.
+На связи, ваша Ская

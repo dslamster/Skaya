@@ -25,7 +25,8 @@ def deliver(delivery_id, context):
     row = MailDelivery.objects.get(pk=delivery_id)
     try:
         context = {**context, 'kind': row.kind}
-        subject = 'Код подтверждения — Ская' if row.kind == 'code' else ('Новая тестовая заявка — Ская' if row.kind == 'manager' else 'Ваш комплект интернета — Ская помогла с выбором')
+        subject = {'code': 'Код подтверждения — Ская', 'manager': 'Новая тестовая заявка — Ская',
+                   'mcp_access': 'Ваш доступ к Скае по MCP', 'mcp_confirm': 'Подтверждение выбранного комплекта — Ская'}.get(row.kind, 'Ваш комплект интернета — Ская помогла с выбором')
         message = EmailMultiAlternatives(subject, render_to_string('mail/message.txt', context),
             settings.DEFAULT_FROM_EMAIL, [row.recipient], headers={'Message-ID': f'<{row.id}@skynet.dwashaga.ru>'})
         message.attach_alternative(render_to_string('mail/message.html', context), 'text/html')

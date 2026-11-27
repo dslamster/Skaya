@@ -4,6 +4,7 @@ from django.urls import path
 from django.views.decorators.http import require_GET
 from django.views.decorators.cache import never_cache
 from . import api
+from .mcp_protocol import endpoint as mcp_endpoint
 
 
 @require_GET
@@ -18,4 +19,4 @@ def health(request):
     return JsonResponse({'status': 'ok'})
 
 
-urlpatterns = [path('api/health/', health), path('api/session/', api.session), path('api/event/', api.event), path('api/addresses/', api.address_suggestions)]
+urlpatterns = [path('api/health/', health), path('api/session/', api.session), path('api/event/', api.event), path('api/addresses/', api.address_suggestions), path('mcp', mcp_endpoint), path('mcp/', mcp_endpoint)]

@@ -72,3 +72,26 @@ class MailDelivery(models.Model):
     status = models.CharField(max_length=12, default='pending')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class McpAccess(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE)
+    recipient = models.EmailField()
+    key_hash = models.CharField(max_length=64, unique=True)
+    enabled = models.BooleanField(default=True)
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    delivery = models.OneToOneField(MailDelivery, on_delete=models.PROTECT)
+
+
+class McpConfirmation(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    access = models.ForeignKey(McpAccess, on_delete=models.CASCADE)
+    revision = models.PositiveIntegerField()
+    fingerprint = models.CharField(max_length=64)
+    code_hash = models.CharField(max_length=128)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    used = models.BooleanField(default=False)
+    delivery = models.OneToOneField(MailDelivery, on_delete=models.PROTECT)

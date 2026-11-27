@@ -53,6 +53,12 @@ button:disabled { cursor: default; }
 .chat-scroll { flex: 1; min-height: 0; container-type: size; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #d5ded0 transparent; }
 .welcome { display: flex; flex-direction: column; height: 100%; min-height: 100%; padding: 8px 26px 16px; text-align: center; background: radial-gradient(ellipse at 50% 0,#edf7e54d 0,transparent 65%); }
 .welcome > :not(.welcome-art) { flex-shrink: 0; }
+.mcp-invite { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-top: 6px; padding: 8px; border: 0; border-radius: 12px; background: transparent; color: #326e22; font: inherit; font-size: 13px; cursor: pointer; }
+.mcp-invite:hover { background: #edf7e5; }
+.mcp-access { margin-top: 20px; }
+.mcp-access h3 { margin: 0 0 12px; font-size: 18px; }
+.mcp-access p { font-size: 13px; line-height: 1.7; margin: 12px 0 18px; }
+.mcp-access .text-button { margin-top: 16px; min-height: 44px; padding: 8px 12px; border: 1px solid #c8dbbb; border-radius: 12px; background: white; color: #326e22; font: inherit; cursor: pointer; }
 .welcome-art { position: relative; width: 160px; flex: 1 1 120px; min-height: 0; max-height: 120px; margin: auto auto 8px; display: grid; place-items: center; }
 .welcome-art > .mascot { width: auto; height: 100%; max-width: 100%; min-height: 0; position: relative; z-index: 1; filter: drop-shadow(0 8px 10px #2d622b0d); }
 .orbit { position: absolute; border: 1px solid #dcebd2; border-radius: 50%; width: 90%; height: 90%; transform: rotate(-25deg) scaleY(.6); }

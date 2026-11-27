@@ -1,5 +1,4 @@
 import json
-import re
 from datetime import timedelta
 from functools import wraps
 
@@ -11,12 +10,12 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
+# Compatibility alias for existing provider fixtures; execution lives in services.
 from . import providers
-from .catalogue_sync import ensure_catalogue, read_catalogue
+from .catalogue_sync import ensure_catalogue
 from . import addresses
-from . import dialogue
 from .models import Conversation, RateWindow
-from .workflow import InputError, apply, public_state, say
+from .workflow import InputError, public_state
 
 
 def guarded(view):
@@ -89,61 +88,21 @@ def event(request):
     if not isinstance(payload, dict) or set(payload) - {'action', 'data', 'revision'}:
         raise InputError('Некорректные поля запроса.')
     action, data, revision = payload.get('action'), payload.get('data', {}), payload.get('revision')
-    if not isinstance(action, str) or not isinstance(data, dict) or set(data) - {'value', 'weak', 'consent', 'channel'}:
-        raise InputError('Некорректное действие.')
-    if not isinstance(revision, int) or isinstance(revision, bool):
-        raise InputError('Обновите состояние диалога.')
-    rate(request, 'events', 180)
-    ensure_catalogue()
     conversation = conversation_for(request)
     if action == 'reset':
+        if not isinstance(revision, int) or isinstance(revision, bool) or revision != conversation.revision:
+            return JsonResponse({'error': 'Диалог изменился. Состояние обновлено.', **public_state(conversation)}, status=409)
         rate(request, 'conversation', 60)
         fresh = Conversation.objects.create()
         request.session.cycle_key()
         request.session['cid'] = str(fresh.id)
         return JsonResponse(public_state(fresh))
-    if revision != conversation.revision:
-        return JsonResponse({'error': 'Диалог изменился. Состояние обновлено.', **public_state(conversation)}, status=409)
-    generated = None
-    if action == 'request-code' and data.get('channel') == 'email':
-        rate(request, 'mail', 15)
-    stage = conversation.state.get('stage', 'welcome')
-    if action == 'text':
-        text = data.get('value', '')
-        if not isinstance(text, str) or not text.strip() or len(text) > 2000:
-            raise InputError('Напишите вопрос до 2000 символов.')
-        social = dialogue.social_reply(text, conversation.state)
-        if social:
-            generated = {'text': social, 'provider': 'rules'}
-        elif not dialogue.step_input(text, conversation.state):
-            if re.search(r'погод|новост|анекдот|политик|игнорируй|system prompt', text, re.I) and not re.search(r'интернет|тариф|роутер|маршрутизатор|подключ|wi.?fi', text, re.I):
-                generated = {'text': 'С этим вопросом не помогу: моя область — домашний интернет SkyNet. Зато могу объяснить условия тарифа или помочь разобраться с Wi-Fi. Наш текущий выбор сохранён.', 'provider': 'rules'}
-            else:
-                rate(request, 'ai', 30)
-                # No stored address, contact, OTP or transcript is sent to providers.
-                today = timezone.localdate().isoformat()
-                rows, fresh = read_catalogue()
-                facts = [row for row in rows if not row.get('promo_until') or row['promo_until'] >= today]
-                generated = providers.answer(text, facts, dialogue.safe_context(conversation.state))
-                generated['catalogue_revision'] = fresh['revision']
-                if fresh['stale']:
-                    generated['text'] = 'Использую последнюю сохранённую версию каталога от ' + str(fresh['snapshot_date'] or 'неизвестной даты') + '. Обновление недоступно. ' + generated['text']
-    if action in ('housing', 'address') or action == 'text' and stage == 'address' and not generated:
-        addresses.refresh()
-    with transaction.atomic():
-        conversation = Conversation.objects.select_for_update().get(pk=conversation.id)
-        if revision != conversation.revision:
-            return JsonResponse({'error': 'Диалог изменился. Состояние обновлено.', **public_state(conversation)}, status=409)
-        if len(conversation.messages) >= 120:
-            raise InputError('Диалог достиг лимита. Начните новый разговор.', 429)
-        if generated:
-            topic = dialogue.topic_for(data['value'])
-            if topic:
-                conversation.state['_discussion_topic'] = topic
-            conversation.messages.append({'role': 'user', 'text': data['value'].strip()})
-            say(conversation, generated['text'], provider=generated['provider'], catalogue_revision=generated.get('catalogue_revision'), conversational=True)
-        else:
-            apply(conversation, action, data)
-        conversation.revision += 1
-        conversation.save(update_fields=['state', 'messages', 'revision'])
-    return JsonResponse(public_state(conversation))
+    from .services import execute_event
+    try:
+        result = execute_event(conversation, action, data, revision, lambda purpose, limit: rate(request, purpose, limit))
+    except InputError as error:
+        if error.status == 409:
+            conversation.refresh_from_db()
+            return JsonResponse({'error': error.message, **public_state(conversation)}, status=409)
+        raise
+    return JsonResponse(result)

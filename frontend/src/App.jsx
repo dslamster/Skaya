@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {ArrowRight, ArrowUp, House, MapPin, Maximize2, MessageCircle, Minimize2, Minus, Router, RotateCcw, ShieldCheck, Sparkles, Tag, X} from 'lucide-react';
 import Mascot from './Mascot.jsx';
 import FlowControls from './FlowControls.jsx';
+import McpAccessForm from './McpAccessForm.jsx';
 import useAssistant from './useAssistant.js';
 
 const topics = [
@@ -42,10 +43,12 @@ export default function App() {
   const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState('');
   const [showTopics, setShowTopics] = useState(false);
+  const [mcpDismissedRevision, setMcpDismissedRevision] = useState(null);
   const topicsTitle = useRef(null);
   const {bundle, busy, error, send, load} = useAssistant(open);
   const messages = bundle?.messages || [];
   const lastMessage = messages.at(-1);
+  const showMcp = lastMessage?.form === 'mcp' && mcpDismissedRevision !== bundle?.revision;
   const paused = Boolean(lastMessage?.conversational) && expandedRevision !== bundle?.revision;
   const stage = bundle?.state?.stage || 'welcome';
   const resumeLabel = {welcome: 'Выбрать тему', housing: 'Продолжить: тип жилья', address: 'Продолжить проверку адреса', needs: 'Продолжить подбор по задачам', tariff: 'Вернуться к тарифам', router: 'Продолжить проверку роутера', equipment: 'Вернуться к комплекту', contact: 'Продолжить оформление', confirm: 'Вернуться к подтверждению', done: 'Вернуться к итогу'}[stage] || 'Продолжить подбор';
@@ -149,11 +152,13 @@ export default function App() {
           <button className="connect-button" disabled={busy} onClick={() => selectTopic('connect')}><span className="connect-icon"><House size={22}/></span><span>Подключить интернет<small>Найдём вариант для вашего дома</small></span><ArrowRight size={21}/></button>
           <p className="topics-label">Выберите тему или напишите свой вопрос</p>
           <div className="topics-grid">{topics.map(({id, label, icon: Icon}) => <button className="topic-button" disabled={busy} key={id} onClick={() => selectTopic(id)}><Icon size={19}/><span>{label}</span><ArrowRight className="topic-arrow" size={15}/></button>)}</div>
+          <button className="mcp-invite" disabled={busy} onClick={async () => {if (await send('mcp-intro')) setShowTopics(false);}}>Поговорим по MCP? <ArrowRight size={16}/></button>
         </div>}
         {messages.length > 0 && <div className="conversation" hidden={showTopics}><div className="conversation-marker"><span/> Начало разговора</div>
           <div className="messages" role="log" aria-label="Сообщения">{messages.map((message, index) => <div key={index} ref={index === messages.length - 1 && message.role === 'assistant' ? latestReply : undefined} className={`message-row ${message.role}`}>{message.role === 'assistant' && <span className="message-avatar"><Mascot/></span>}<div className="message-bubble">{message.role === 'assistant' && <span className="message-author">Ская</span>}<p>{message.role === 'assistant' ? messageText(message.text) : message.text}</p></div></div>)}</div>
-          {paused && <div className="conversation-resume"><button disabled={busy} aria-expanded={false} aria-controls="current-flow" onClick={resumeFlow}>{resumeLabel}<ArrowRight size={17}/></button>{stage !== 'welcome' && <p>Выбор сохранён. Можно продолжить или задать ещё вопрос.</p>}</div>}
-          <div ref={flow} id="current-flow" hidden={paused}><FlowControls bundle={bundle} busy={busy} send={send}/></div>
+          {showMcp && <McpAccessForm bundle={bundle} busy={busy} send={send} close={() => setMcpDismissedRevision(bundle.revision)}/>}
+          {paused && !showMcp && <div className="conversation-resume"><button disabled={busy} aria-expanded={false} aria-controls="current-flow" onClick={resumeFlow}>{resumeLabel}<ArrowRight size={17}/></button>{stage !== 'welcome' && <p>Выбор сохранён. Можно продолжить или задать ещё вопрос.</p>}</div>}
+          <div ref={flow} id="current-flow" hidden={paused || showMcp}><FlowControls bundle={bundle} busy={busy} send={send}/></div>
         </div>}
       </div>
       <footer className="chat-footer">{error && <div className="chat-error" role="alert">{error}<button onClick={load} disabled={busy}>Обновить состояние</button></div>}{busy && <p className="operation-status" role="status">Обрабатываю запрос…</p>}<form className="composer" onSubmit={submit}><label className="sr-only" htmlFor="chat-input">Ваш вопрос Скае</label><textarea ref={input} id="chat-input" rows={1} maxLength={2000} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Напишите свой вопрос…" onKeyDown={event => {if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {event.preventDefault(); submit(event);}}}/><button className="send-button" type="submit" aria-label="Отправить сообщение" disabled={busy || !draft.trim()}><ArrowUp size={21}/></button></form><p className="chat-disclaimer"><ShieldCheck size={13}/><span>{bundle?.catalogue?.stale ? `Каталог от ${bundle.catalogue.snapshot_date || "неизвестной даты"} · обновление недоступно` : "Демо-SMS · тестовые заявки"}</span></p></footer>
