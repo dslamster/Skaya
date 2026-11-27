@@ -19,6 +19,22 @@ const path = require('path');
       await page.getByLabel('В дальних комнатах слабый Wi-Fi').check();
       await page.getByLabel('Ваш вопрос Скае').fill('А что с покрытием?');
       const normal=await page.locator('dialog').boundingBox();
+      if(width<=600){
+        if(await page.locator('.expand-chat').isVisible())throw new Error('Mobile expansion control is redundant');
+        if(Math.abs(normal.height-(height-16))>1||Math.abs(normal.width-(width-16))>1)throw new Error('Mobile chat does not fill available area');
+        await page.setViewportSize({width:1440,height:1000});
+        await page.getByRole('button',{name:'Расширить чат',exact:true}).click();
+        await page.setViewportSize({width,height});
+        if(await page.locator('.expand-chat').isVisible())throw new Error('Expanded control visible after switching to mobile');
+        const resized=await page.locator('dialog').boundingBox();
+        if(Math.abs(resized.width-(width-16))>1||Math.abs(resized.height-(height-16))>1)throw new Error('Expanded desktop mode escaped mobile viewport');
+        if(await page.getByLabel('Модель вашего роутера').inputValue()!=='TP-Link TL-WR841N')throw new Error('Draft lost at breakpoint');
+        await page.screenshot({path:path.join(output,`mobile-no-expand-${width}.png`)});
+        if(writes)throw new Error('Resize wrote conversation');
+        console.log(`PASS ${width}x${height}: no expansion button, fills viewport, desktop/mobile transition, draft preserved`);
+        await page.close();
+        continue;
+      }
       await page.getByRole('button',{name:'Расширить чат',exact:true}).click();
       const expanded=await page.locator('dialog').boundingBox();
       const expectedWidth=Math.min(1000,width-16);

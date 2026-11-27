@@ -193,13 +193,12 @@ button:disabled { cursor: default; }
 @keyframes message-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
 @media (max-width: 600px) {
-  :root { --mobile-cookie-clearance: min(192px, calc(100dvh - 140px)); }
+  .expand-chat { display: none; }
   .chat-window { inset: auto 8px 8px; width: calc(100vw - 16px); max-width: none; height: calc(100dvh - 16px); border-radius: 23px; }
   .chat-header { padding: 14px 16px; }
   .welcome { padding: 8px 20px 16px; }
   .chat-footer { padding: 12px 13px max(12px,env(safe-area-inset-bottom)); }
-  .launcher-area { right: 12px; bottom: calc(var(--mobile-cookie-clearance) + 56px + max(15px, env(safe-area-inset-bottom))); }
-  .site-switch { left: 12px; bottom: calc(var(--mobile-cookie-clearance) + max(15px, env(safe-area-inset-bottom))); max-width: calc(100vw - 24px); }
+  .launcher-area { right: 12px; bottom: calc(60.5px + max(15px, env(safe-area-inset-bottom))); }
   .launcher { width: 108px; height: 121px; }
   .hello-note { right: 117px; width: 218px; bottom: 56px; padding: 19px 18px; }
   .hello-note strong { font-size: 21px; }
@@ -213,8 +212,7 @@ button:disabled { cursor: default; }
 }
 @media (max-width: 600px) and (max-height: 480px) {
   .launcher { width: 76px; height: 85px; }
-  .launcher-area { bottom: calc(var(--mobile-cookie-clearance) + max(15px, env(safe-area-inset-bottom))); }
-  .site-switch { max-width: calc(100vw - 130px); flex-direction: column; border-radius: 18px; }
+  .launcher-area { bottom: calc(42.5px + max(15px, env(safe-area-inset-bottom))); }
   .hello-note { display: none; }
 }
 @media (max-width: 360px) {
@@ -227,9 +225,6 @@ button:disabled { cursor: default; }
 @media (max-width: 360px) {
   .header-title h2 { font-size: 13px; }
   .header-title > span { font-size: 10px; }
-}
-@media (max-width: 340px) {
-  :root { --mobile-cookie-clearance: min(224px, calc(100dvh - 140px)); }
 }
 @container (max-height: 520px) {
   .welcome h1 { font-size: 26px; }

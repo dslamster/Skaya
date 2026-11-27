@@ -134,7 +134,7 @@ export default function App() {
         <div className="header-title"><h2 id="chat-title">Виртуальный помощник</h2><span>Ская · на вашей волне</span></div>
         <div className="header-actions">
           {messages.length > 0 && <button className="icon-button" aria-label="Выбрать тему" title="Выбрать тему" disabled={busy || showTopics} onClick={() => setShowTopics(true)}><House size={19}/></button>}
-          <button className="icon-button" aria-label={expanded ? 'Вернуть обычный размер' : 'Расширить чат'} title={expanded ? 'Вернуть обычный размер' : 'Расширить чат'} aria-pressed={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? <Minimize2 size={19}/> : <Maximize2 size={19}/>}</button>
+          <button className="icon-button expand-chat" aria-label={expanded ? 'Вернуть обычный размер' : 'Расширить чат'} title={expanded ? 'Вернуть обычный размер' : 'Расширить чат'} aria-pressed={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? <Minimize2 size={19}/> : <Maximize2 size={19}/>}</button>
           <button className="icon-button minimize" aria-label="Свернуть чат" onClick={closeChat} autoFocus><Minus size={21}/></button>
         </div>
       </header>
