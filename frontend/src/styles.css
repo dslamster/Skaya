@@ -53,7 +53,14 @@ button:disabled { cursor: default; }
 .chat-scroll { flex: 1; min-height: 0; container-type: size; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #d5ded0 transparent; }
 .welcome { display: flex; flex-direction: column; height: 100%; min-height: 100%; padding: 8px 26px 16px; text-align: center; background: radial-gradient(ellipse at 50% 0,#edf7e54d 0,transparent 65%); }
 .welcome > :not(.welcome-art) { flex-shrink: 0; }
-.mcp-invite { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin: 16px auto 0; padding: 8px 12px; border: 0; border-radius: 12px; background: transparent; color: #326e22; font: inherit; font-size: 13px; cursor: pointer; }
+.mcp-invite { display: block; min-height: 36px; margin: 4px auto 0; padding: 6px 8px; border: 0; border-radius: 10px; background: transparent; color: #326e22; font: inherit; font-size: 12px; line-height: 1.4; cursor: pointer; }
+.address-bar { position: relative; margin: 0 0 12px; }
+.address-tag { min-height: 32px; max-width: 100%; padding: 5px 12px; border: 1px solid #d6dfd0; border-radius: 9px; background: #f1f4ef; color: #455848; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.address-tag-connected { background: #eaf6e5; border-color: #b9d9a8; color: #286317; }
+.address-tag-waiting { background: #eaf3fb; border-color: #a6cbe7; color: #205879; }
+.address-popover { position: absolute; z-index: 5; bottom: calc(100% + 8px); left: 0; max-width: min(350px, 100%); padding: 12px; border: 1px solid #d6dfd0; border-radius: 12px; background: white; color: #263c2d; box-shadow: 0 8px 28px #253e3026; font-size: 13px; line-height: 1.5; }
+.address-popover span, .address-popover small { display: block; overflow-wrap: anywhere; }
+.address-popover button { margin-top: 8px; min-height: 36px; border: 0; background: transparent; color: #326e22; cursor: pointer; }
 .mcp-invite:hover { background: #edf7e5; }
 .mcp-access { margin-top: 20px; }
 .mcp-access h3 { margin: 0 0 12px; font-size: 18px; }

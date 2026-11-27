@@ -7,7 +7,7 @@ const path = require('path');
     await page.route('https://skynet.ru/**', route => route.fulfill({body: '<html></html>'}));
     await page.goto(process.env.SKAYA_TEST_URL || 'http://127.0.0.1:4173/?open');
     await page.getByRole('button', {name: /Подключить интернет/}).click();
-    await page.getByRole('button', {name: 'Можем продолжить по MCP'}).click();
+    await page.getByRole('button', {name: 'Продолжить эту беседу по MCP в твоём агенте?'}).click();
     await page.getByLabel('Email для доступа').fill(`mcp-ui-${Date.now()}@example.test`);
     await page.getByRole('button', {name: 'Отправить доступ на почту'}).click();
     await page.getByRole('status').filter({hasText: 'Письмо принято почтовым сервером'}).waitFor();

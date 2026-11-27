@@ -43,6 +43,7 @@ export default function App() {
   const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState('');
   const [showTopics, setShowTopics] = useState(false);
+  const [addressOpen, setAddressOpen] = useState(false);
   const [mcpDismissedRevision, setMcpDismissedRevision] = useState(null);
   const topicsTitle = useRef(null);
   const {bundle, busy, error, send, load} = useAssistant(open);
@@ -51,6 +52,9 @@ export default function App() {
   const showMcp = lastMessage?.form === 'mcp' && mcpDismissedRevision !== bundle?.revision;
   const paused = Boolean(lastMessage?.conversational) && expandedRevision !== bundle?.revision;
   const stage = bundle?.state?.stage || 'welcome';
+  const address = bundle?.state?.address;
+  const addressLabel = ({connected: 'Дом подключён', waiting: 'Дом в планах подключения', unavailable: 'Подключение не подтверждено', business_only: 'Подключение для физлица не подтверждено', unknown: 'Статус не подтверждён'}[address?.status] || 'Статус не подтверждён') + (address?.stale ? ' · сохранённые данные' : '');
+  useEffect(() => setAddressOpen(false), [address?.name, address?.status]);
   const resumeLabel = {welcome: 'Выбрать тему', housing: 'Продолжить: тип жилья', address: 'Продолжить проверку адреса', needs: 'Продолжить подбор по задачам', tariff: 'Вернуться к тарифам', router: 'Продолжить проверку роутера', equipment: 'Вернуться к комплекту', contact: 'Продолжить оформление', confirm: 'Вернуться к подтверждению', done: 'Вернуться к итогу'}[stage] || 'Продолжить подбор';
   const [siteConfig, setSiteConfig] = useState({primaryUrl: 'https://skynet.ru/', secondaryUrl: '', primaryLabel: 'Сайт SkyNet', secondaryLabel: 'Новый концепт'});
   const [secondSite, setSecondSite] = useState(false);
@@ -158,10 +162,9 @@ export default function App() {
           {showMcp && <McpAccessForm bundle={bundle} busy={busy} send={send} close={() => setMcpDismissedRevision(bundle.revision)}/>}
           {paused && !showMcp && <div className="conversation-resume"><button disabled={busy} aria-expanded={false} aria-controls="current-flow" onClick={resumeFlow}>{resumeLabel}<ArrowRight size={17}/></button>{stage !== 'welcome' && <p>Выбор сохранён. Можно продолжить или задать ещё вопрос.</p>}</div>}
           <div ref={flow} id="current-flow" hidden={paused || showMcp}><FlowControls bundle={bundle} busy={busy} send={send}/></div>
-          {!showMcp && <button className="mcp-invite" disabled={busy} onClick={() => send('mcp-intro')}>Можем продолжить по MCP <ArrowRight size={16}/></button>}
         </div>}
       </div>
-      <footer className="chat-footer">{error && <div className="chat-error" role="alert">{error}<button onClick={load} disabled={busy}>Обновить состояние</button></div>}{busy && <p className="operation-status" role="status">Обрабатываю запрос…</p>}<form className="composer" onSubmit={submit}><label className="sr-only" htmlFor="chat-input">Ваш вопрос Скае</label><textarea ref={input} id="chat-input" rows={1} maxLength={2000} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Напишите свой вопрос…" onKeyDown={event => {if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {event.preventDefault(); submit(event);}}}/><button className="send-button" type="submit" aria-label="Отправить сообщение" disabled={busy || !draft.trim()}><ArrowUp size={21}/></button></form><p className="chat-disclaimer"><ShieldCheck size={13}/><span>{bundle?.catalogue?.stale ? `Каталог от ${bundle.catalogue.snapshot_date || "неизвестной даты"} · обновление недоступно` : "Демо-SMS · тестовые заявки"}</span></p></footer>
+      <footer className="chat-footer">{error && <div className="chat-error" role="alert">{error}<button onClick={load} disabled={busy}>Обновить состояние</button></div>}{busy && <p className="operation-status" role="status">Обрабатываю запрос…</p>}{address && !showTopics && <div className="address-bar"><button type="button" className={`address-tag address-tag-${address.status}`} aria-expanded={addressOpen} title={address.name} onClick={() => setAddressOpen(v => !v)}>{addressLabel}</button>{addressOpen && <div className="address-popover" role="status"><span>{address.name}</span>{address.stale && <small>По сохранённым данным на {address.checked_at?.slice(0,10)}; обновление недоступно.</small>}<button type="button" disabled={busy} onClick={async () => {if (await send('edit-address')) setAddressOpen(false);}}>Изменить адрес</button></div>}</div>}<form className="composer" onSubmit={submit}><label className="sr-only" htmlFor="chat-input">Ваш вопрос Скае</label><textarea ref={input} id="chat-input" rows={1} maxLength={2000} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Напишите свой вопрос…" onKeyDown={event => {if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {event.preventDefault(); submit(event);}}}/><button className="send-button" type="submit" aria-label="Отправить сообщение" disabled={busy || !draft.trim()}><ArrowUp size={21}/></button></form>{messages.length > 0 && !showTopics && !showMcp ? <button className="mcp-invite" disabled={busy} onClick={() => send('mcp-intro')}>Продолжить эту беседу по MCP в твоём агенте?</button> : <p className="chat-disclaimer"><ShieldCheck size={13}/><span>{bundle?.catalogue?.stale ? `Каталог от ${bundle.catalogue.snapshot_date || "неизвестной даты"} · обновление недоступно` : "Демо-SMS · тестовые заявки"}</span></p>}</footer>
     </dialog>
   </>;
 }

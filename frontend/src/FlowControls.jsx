@@ -58,7 +58,6 @@ export default function FlowControls({bundle, send, busy}) {
   const addressOptions = state.address_candidates?.length && editedCandidatesRevision !== bundle?.revision ? state.address_candidates : addressSuggestions;
 
   return <div className="flow-controls" aria-busy={busy}>
-    {state.address && <AddressStatus address={state.address}/>}
     {stage === 'welcome' && <div className="quick-replies"><button disabled={busy} onClick={() => send('start')}>Подключить интернет</button><button disabled={busy} onClick={() => send('router-topic')}>Проверить роутер</button></div>}
     {stage === 'housing' && <div className="quick-replies"><button disabled={busy} onClick={() => action('housing', 'flat')}>Квартира</button><button disabled={busy} onClick={() => action('housing', 'house')}>Частный дом</button></div>}
     {stage === 'address' && <section className="flow-panel">
