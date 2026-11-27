@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {ArrowRight, ArrowUp, House, MapPin, MessageCircle, Minus, Router, RotateCcw, ShieldCheck, Sparkles, Tag, X} from 'lucide-react';
+import {ArrowRight, ArrowUp, House, MapPin, Maximize2, MessageCircle, Minimize2, Minus, Router, RotateCcw, ShieldCheck, Sparkles, Tag, X} from 'lucide-react';
 import Mascot from './Mascot.jsx';
 import FlowControls from './FlowControls.jsx';
 import useAssistant from './useAssistant.js';
@@ -36,6 +36,7 @@ export default function App() {
   const flow = useRef(null);
   const [expandedRevision, setExpandedRevision] = useState(null);
   const [open, setOpen] = useState(new URLSearchParams(window.location.search).has('open'));
+  const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState('');
   const [showTopics, setShowTopics] = useState(false);
   const topicsTitle = useRef(null);
@@ -127,8 +128,16 @@ export default function App() {
       <button ref={launcher} className="launcher" aria-label="Открыть виртуального помощника Скаю" aria-haspopup="dialog" onMouseEnter={() => {setHovered(true); setGesture(value => ({name: 'wave', tick: value.tick + 1}));}} onFocus={() => setHovered(true)} onBlur={() => setHovered(false)} onClick={() => setOpen(true)}><Mascot gestureTick={gesture.tick} gesture={gesture.name}/><span className="launcher-chat"><MessageCircle size={19}/></span></button>
       <span className="launcher-name">Спросить Скаю <ArrowUp size={13}/></span>
     </div>
-    <dialog ref={dialog} className="chat-window" aria-labelledby="chat-title" onKeyDown={handleDialogKeyDown} onCancel={event => {event.preventDefault(); closeChat();}} onClose={() => {if (!dialog.current?.open) launcher.current?.focus();}} onClick={event => {if (event.target === dialog.current) {const rect = dialog.current.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeChat();}}}>
-      <header className="chat-header"><div className="header-symbol"><Sparkles size={20}/></div><div className="header-title"><h2 id="chat-title">Виртуальный помощник</h2><span>Ская · на вашей волне</span></div>{messages.length > 0 && <button className="icon-button" aria-label="Выбрать тему" title="Выбрать тему" disabled={busy || showTopics} onClick={() => setShowTopics(true)}><House size={19}/></button>}<button className="icon-button minimize" aria-label="Свернуть чат" onClick={closeChat} autoFocus><Minus size={21}/></button></header>
+    <dialog ref={dialog} className={`chat-window${expanded ? ' chat-expanded' : ''}`} aria-labelledby="chat-title" onKeyDown={handleDialogKeyDown} onCancel={event => {event.preventDefault(); closeChat();}} onClose={() => {if (!dialog.current?.open) launcher.current?.focus();}} onClick={event => {if (event.target === dialog.current) {const rect = dialog.current.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeChat();}}}>
+      <header className="chat-header">
+        <div className="header-symbol"><Sparkles size={20}/></div>
+        <div className="header-title"><h2 id="chat-title">Виртуальный помощник</h2><span>Ская · на вашей волне</span></div>
+        <div className="header-actions">
+          {messages.length > 0 && <button className="icon-button" aria-label="Выбрать тему" title="Выбрать тему" disabled={busy || showTopics} onClick={() => setShowTopics(true)}><House size={19}/></button>}
+          <button className="icon-button" aria-label={expanded ? 'Вернуть обычный размер' : 'Расширить чат'} title={expanded ? 'Вернуть обычный размер' : 'Расширить чат'} aria-pressed={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? <Minimize2 size={19}/> : <Maximize2 size={19}/>}</button>
+          <button className="icon-button minimize" aria-label="Свернуть чат" onClick={closeChat} autoFocus><Minus size={21}/></button>
+        </div>
+      </header>
       <div ref={history} className="chat-scroll" tabIndex={0} aria-label="История диалога">
         {(messages.length === 0 || showTopics) && <div className={`welcome ${showTopics ? 'welcome-return' : ''}`}>
           <div className="welcome-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><span className="art-dot dot-one"/><span className="art-dot dot-two"/><Mascot/><span className="art-spark"><Sparkles size={17}/></span></div>

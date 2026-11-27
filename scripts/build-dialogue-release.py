@@ -1,4 +1,4 @@
-"""Safe full file update for 011–013; no database changes or visitor records."""
+"""Safe full file update for 011–015; no database changes or visitor records."""
 import hashlib
 import json
 import sys
@@ -7,7 +7,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 root = Path(__file__).resolve().parent.parent
 build = sys.argv[1] if len(sys.argv) > 1 else '011'
-assert build in ('011', '012', '013'), 'Unsupported release'
+assert build in ('011', '012', '013', '014', '015'), 'Unsupported release'
 entries = {}
 for directory, target in [('backend', 'backend'), ('frontend/dist', 'public')]:
     for source in sorted((root / directory).rglob('*')):
