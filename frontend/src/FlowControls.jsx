@@ -1,5 +1,21 @@
 import React, {useEffect, useState} from 'react';
-import {ArrowRight, Check, MapPin, Router, ShieldCheck} from 'lucide-react';
+import {ArrowRight, Check, CircleCheck, CircleHelp, CircleX, Clock3, MapPin, Router, ShieldCheck} from 'lucide-react';
+
+function AddressStatus({address}) {
+  const statuses = {
+    connected: {label: 'Дом подключён', icon: CircleCheck},
+    waiting: {label: 'В планах подключения', icon: Clock3},
+    unavailable: {label: address.source === 'demo' ? 'Не подключён и пока не планируется' : 'Дом не подключён · планы не подтверждены', icon: CircleX},
+    business_only: {label: 'Подключение для физлица не подтверждено', icon: CircleHelp},
+    unknown: {label: 'Статус подключения не определён', icon: CircleHelp},
+  };
+  const status = statuses[address.status] || statuses.unknown;
+  const Icon = status.icon;
+  return <section className={`address-result address-result-${address.status}`} aria-label="Результат проверки адреса" role="status">
+    <strong className="address-result-title"><Icon size={20} aria-hidden="true"/>{status.label}</strong>
+    {(address.source !== 'official' || address.stale) && <p className="flow-note address-source">{address.source === 'official' ? `По сохранённым данным на ${new Date(address.checked_at).toLocaleDateString('ru-RU')}. Сейчас обновить статус не удалось.` : address.source === 'demo' ? 'Учебный пример. Реальный статус этого адреса не подтверждён.' : 'Пока не удалось подтвердить статус дома. Это не означает, что подключение невозможно.'}</p>}
+  </section>;
+}
 
 export default function FlowControls({bundle, send, busy}) {
   const state = bundle?.state || {};
@@ -40,7 +56,7 @@ export default function FlowControls({bundle, send, busy}) {
   const demoCode = bundle?.sms_mode === 'demo' ? [...(bundle.messages || [])].reverse().find(message => message.demo_code)?.demo_code : null;
 
   return <div className="flow-controls" aria-busy={busy}>
-    {state.address && <p className="flow-note address-source">{state.address.source === 'official' ? <>Статус: <a href="https://skynet.ru/order/" target="_blank" rel="noreferrer">официальный справочник SkyNet</a> · {new Date(state.address.checked_at).toLocaleDateString('ru-RU')}{state.address.stale && ' · сохранённая версия, обновление недоступно'}. Точный тариф по адресу требует подтверждения.</> : state.address.source === 'demo' ? 'Статус адреса учебный: запасной список. Это не результат официальной проверки.' : 'Официальный статус адреса не определён.'}</p>}
+    {state.address && <AddressStatus address={state.address}/>}
     {stage === 'welcome' && <div className="quick-replies"><button disabled={busy} onClick={() => send('start')}>Подключить интернет</button><button disabled={busy} onClick={() => send('router-topic')}>Проверить роутер</button></div>}
     {stage === 'housing' && <div className="quick-replies"><button disabled={busy} onClick={() => action('housing', 'flat')}>Квартира</button><button disabled={busy} onClick={() => action('housing', 'house')}>Частный дом</button></div>}
     {stage === 'address' && <section className="flow-panel">

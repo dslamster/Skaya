@@ -1,10 +1,13 @@
-"""Build 011: safe full file update; no database changes or visitor records."""
+"""Safe full file update for 011/012; no database changes or visitor records."""
 import hashlib
 import json
+import sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 root = Path(__file__).resolve().parent.parent
+build = sys.argv[1] if len(sys.argv) > 1 else '011'
+assert build in ('011', '012'), 'Unsupported release'
 entries = {}
 for directory, target in [('backend', 'backend'), ('frontend/dist', 'public')]:
     for source in sorted((root / directory).rglob('*')):
@@ -14,12 +17,12 @@ for directory, target in [('backend', 'backend'), ('frontend/dist', 'public')]:
             raise SystemExit('Private or unexpected file in package')
         entries[(Path(target) / source.relative_to(root / directory)).as_posix()] = source.read_bytes()
 assert 'public/index.html' in entries and 'backend/config/dialogue.py' in entries
-entries['BUILD-011.md'] = (root / 'deployment/BUILD-011.md').read_bytes()
-entries['CHECKS.md'] = (root / 'docs/build-011-checks.md').read_bytes()
+entries[f'BUILD-{build}.md'] = (root / f'deployment/BUILD-{build}.md').read_bytes()
+entries['CHECKS.md'] = (root / f'docs/build-{build}-checks.md').read_bytes()
 entries['env.example'] = (root / '.env.example').read_bytes()
 manifest = {name: hashlib.sha256(data).hexdigest() for name, data in sorted(entries.items())}
 entries['MANIFEST.json'] = json.dumps(manifest, indent=2).encode()
-archive = root / 'releases/skaya-build-011.zip'
+archive = root / f'releases/skaya-build-{build}.zip'
 with ZipFile(archive, 'w', ZIP_DEFLATED) as bundle:
     for name, data in sorted(entries.items()):
         bundle.writestr(name, data)
@@ -28,6 +31,6 @@ with ZipFile(archive) as bundle:
     assert set(bundle.namelist()) == set(manifest) | {'MANIFEST.json'}
     for name, checksum in manifest.items():
         assert hashlib.sha256(bundle.read(name)).hexdigest() == checksum
-(root / 'releases/BUILD-011.md').write_bytes(entries['BUILD-011.md'])
-(root / 'releases/skaya-build-011.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  ' + archive.name + '\n', encoding='ascii')
+(root / f'releases/BUILD-{build}.md').write_bytes(entries[f'BUILD-{build}.md'])
+(root / f'releases/skaya-build-{build}.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  ' + archive.name + '\n', encoding='ascii')
 print('PASS:', archive.name, archive.stat().st_size, 'bytes; manifest verified; no SQL changes')

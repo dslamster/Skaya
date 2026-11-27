@@ -121,6 +121,16 @@ button:disabled { cursor: default; }
 .flow-primary:disabled { background: #e2e9dc; color: #65735d; }
 .flow-secondary { border: 1px solid #cbd7c3; background: #fff; color: #365d27; }
 .flow-note { font-size: 12px; line-height: 1.65; color: #60715a; }
+.address-result { margin: 0 0 18px; padding: 16px; border: 1px solid #d7e0d0; border-radius: 14px; background: #f5f7f2; }
+.address-result-title { display: flex; align-items: flex-start; gap: 10px; font-size: 16px; line-height: 1.5; color: #344a30; }
+.address-result-title svg { flex-shrink: 0; margin-top: 2px; }
+.address-result .address-source { margin: 12px 0 0; }
+.address-result-connected { background: #edf8e5; border-color: #b9d9a8; }
+.address-result-connected .address-result-title { color: #286317; }
+.address-result-waiting { background: #fff7e6; border-color: #e8d1a0; }
+.address-result-waiting .address-result-title { color: #795015; }
+.address-result-unavailable { background: #fff2ef; border-color: #e8c5bc; }
+.address-result-unavailable .address-result-title { color: #8a3f30; }
 .address-examples, .needs-options { display: grid; gap: 8px; }
 .address-examples button { text-align: left; border: 1px solid #d7e0d0; border-radius: 10px; background: white; color: #2b4421; padding: 11px; font-size: 12px; min-height: 48px; }
 .address-examples small { display: block; color: #6a7863; margin-top: 4px; }
