@@ -10,14 +10,16 @@ from django.utils import timezone
 from .models import Conversation, McpAccess, MailDelivery, McpConfirmation, Application
 from . import mcp_tools
 from .services import execute_event
+from .test_address_fixture import install_test_directory
 
 
-@override_settings(DEBUG=True, SKAYA_CATALOGUE_AUTO_REFRESH=False, SKAYA_ADDRESS_LIVE_ENABLED=False,
+@override_settings(DEBUG=True, SKAYA_CATALOGUE_AUTO_REFRESH=False, SKAYA_ADDRESS_LIVE_ENABLED=True,
     SKAYA_EMAIL_ENABLED=True, EMAIL_HOST='localhost', DEFAULT_FROM_EMAIL='skaya@example.test',
     EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', SKAYA_MANAGER_EMAIL='manager@example.test')
 class McpTests(TransactionTestCase):
     def setUp(self):
         call_command('seed_demo', stdout=StringIO())
+        install_test_directory()
         self.client = Client(HTTP_HOST='localhost')
         self.conversation = Conversation.objects.create()
         delivery = MailDelivery.objects.create(conversation=self.conversation, kind='mcp_access', recipient='owner@example.test', event_key='fixture')

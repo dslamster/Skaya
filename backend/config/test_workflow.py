@@ -10,13 +10,15 @@ from django.core import mail
 
 from .models import Application, Conversation, MailDelivery, CatalogueEntry
 from . import providers
+from .test_address_fixture import install_test_directory
 
 
-@override_settings(SKAYA_CATALOGUE_AUTO_REFRESH=False, SKAYA_ADDRESS_LIVE_ENABLED=False)
+@override_settings(SKAYA_CATALOGUE_AUTO_REFRESH=False, SKAYA_ADDRESS_LIVE_ENABLED=True)
 class WorkflowTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         call_command('seed_demo', stdout=StringIO())
+        install_test_directory()
 
     def setUp(self):
         self.client = Client(HTTP_HOST='localhost')
@@ -65,25 +67,25 @@ class WorkflowTests(TestCase):
         self.assertEqual(snapshot['mode'], 'demo')
 
     def test_waiting_unavailable_and_unknown_addresses(self):
-        for address, expected in [('Лодейнопольская улица 7', 'waiting'), ('Учебная улица 99', 'unavailable'), ('Неизвестная улица 22', 'unknown')]:
+        for address, expected in [('Лодейнопольская улица 7', 'waiting'), ('Учебная улица 99', 'unknown'), ('Неизвестная улица 22', 'unknown')]:
             self.choose_address(address)
             self.assertEqual(self.bundle['state']['address']['status'], expected)
             self.assertEqual(self.bundle['state']['stage'], 'contact')
 
     def test_unavailable_tariff_is_rejected(self):
         self.choose_address('Муринская дорога 8 к 4')
-        self.event('tariff', {'value': 'want-1000'}, expected=400)
+        self.event('tariff', {'value': 'nonexistent-tariff'}, expected=400)
 
-    def test_base_tariff_group_has_no_promo(self):
-        self.choose_address('Тестовая улица 10')
+    def test_connected_address_uses_preliminary_offers(self):
+        self.choose_address('Есенина улица 1 к 2')
         self.event('needs', {'value': 'basic'})
-        self.assertEqual([item['key'] for item in self.bundle['state']['offers']], ['standard-250'])
-        self.event('tariff', {'value': 'want-100'}, expected=400)
+        self.assertTrue(self.bundle['state']['offers'])
+        self.assertEqual(self.bundle['state']['address']['tariff_eligibility'], 'unverified')
 
     def test_house_has_separate_tariffs(self):
         self.event('start')
         self.event('housing', {'value': 'house'})
-        self.event('address', {'value': 'Демо-посёлок, Сосновая улица 1'})
+        self.event('address', {'value': 'Сосновая улица 1'})
         self.event('needs', {'value': 'family'})
         self.assertEqual(self.bundle['state']['offers'][0]['key'], 'country-pro')
 

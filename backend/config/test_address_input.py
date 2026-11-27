@@ -6,18 +6,20 @@ from . import addresses, mcp_tools
 from .models import Conversation, DemoAddress
 from .services import execute_event
 from .test_data_sync import directory
+from .test_address_fixture import install_test_directory
 
 
-@override_settings(SKAYA_CATALOGUE_AUTO_REFRESH=False, SKAYA_ADDRESS_LIVE_ENABLED=False)
+@override_settings(SKAYA_CATALOGUE_AUTO_REFRESH=False, SKAYA_ADDRESS_LIVE_ENABLED=True)
 class AddressInputTests(TestCase):
     def setUp(self):
         call_command('seed_demo', stdout=StringIO())
+        install_test_directory()
 
     def test_layout_and_mixed_input_use_exact_existing_house(self):
         for text in ['tctybyf ekbwf 1 r 2', '  TCTYBYF   EKBWF 1 R 2  ', 'Есенина ekbwf 1 r 2']:
             result, candidates = addresses.interpret(text, 'flat')
             self.assertEqual(result['name'], 'Есенина улица 1 к 2')
-            self.assertEqual(result['source'], 'demo')
+            self.assertEqual(result['source'], 'official')
             self.assertIn('input_correction', result)
             self.assertEqual(candidates, [])
 
@@ -28,7 +30,7 @@ class AddressInputTests(TestCase):
         self.assertEqual(addresses.suggestions('Есенена 999 к 2', 'flat'), [])
 
     def test_ambiguous_candidates_require_selection_and_mcp_exposes_them(self):
-        DemoAddress.objects.create(name='Есенена улица 1 к 2', housing='flat', status='waiting', tariff_keys=[])
+        install_test_directory(extra=True)
         conversation = Conversation.objects.create(state={'housing':'flat','stage':'address'})
         bundle = execute_event(conversation, 'address', {'value':'Есеннина 1 к 2'}, 0, lambda *_: None)
         self.assertEqual(bundle['state']['stage'], 'address')
