@@ -36,6 +36,7 @@ const path = require('path');
     await page.getByText('Слабый сигнал в дальних комнатах', {exact: false}).waitFor();
     await page.screenshot({path: path.join(directory, 'mvp-router.png')});
     await page.locator('.equipment-card').filter({hasText: 'TP-Link Deco M4'}).getByRole('button').click();
+    await page.getByRole('button', {name:'Телефон · демо'}).click();
     await page.getByLabel('Телефон для связи').fill('+7 900 000 00 00');
     await page.getByRole('button', {name: 'Получить демо-код'}).click();
     await page.locator('.demo-code').waitFor({state: 'visible'});

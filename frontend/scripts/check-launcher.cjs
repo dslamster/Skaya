@@ -8,6 +8,7 @@ const {chromium} = require('playwright-core');
     await page.route('https://concept.example.test/**', route => route.fulfill({contentType: 'text/html', body: '<html lang="ru"><body>Второй концепт</body></html>'}));
     await page.goto(process.env.SKAYA_TEST_URL || 'http://127.0.0.1:5173/', {waitUntil: 'domcontentloaded'});
     await page.locator('.launcher .gesture-wave').waitFor();
+    if (await page.locator('.launcher-name').count()) throw new Error('Redundant launcher caption is present');
     await page.clock.runFor(5100);
     await page.locator('.launcher .gesture-wink').waitFor();
     await page.clock.runFor(5100);

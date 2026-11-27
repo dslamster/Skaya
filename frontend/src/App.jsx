@@ -38,6 +38,7 @@ export default function App() {
   const history = useRef(null);
   const latestReply = useRef(null);
   const flow = useRef(null);
+  const addressBar = useRef(null);
   const [expandedRevision, setExpandedRevision] = useState(null);
   const [open, setOpen] = useState(new URLSearchParams(window.location.search).has('open'));
   const [expanded, setExpanded] = useState(false);
@@ -55,6 +56,14 @@ export default function App() {
   const address = bundle?.state?.address;
   const addressLabel = ({connected: 'Дом подключён', waiting: 'Дом в планах подключения', unavailable: 'Подключение не подтверждено', business_only: 'Подключение для физлица не подтверждено', unknown: 'Статус не подтверждён'}[address?.status] || 'Статус не подтверждён') + (address?.stale ? ' · сохранённые данные' : '');
   useEffect(() => setAddressOpen(false), [address?.name, address?.status]);
+  useEffect(() => {
+    if (!addressOpen) return;
+    const outside = event => {if (!addressBar.current?.contains(event.target)) setAddressOpen(false);};
+    const escape = event => {if (event.key === 'Escape') {event.preventDefault(); event.stopPropagation(); setAddressOpen(false); addressBar.current?.querySelector('.address-tag')?.focus();}};
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape, true);
+    return () => {document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape, true);};
+  }, [addressOpen]);
   const resumeLabel = {welcome: 'Выбрать тему', housing: 'Продолжить: тип жилья', address: 'Продолжить проверку адреса', needs: 'Продолжить подбор по задачам', tariff: 'Вернуться к тарифам', router: 'Продолжить проверку роутера', equipment: 'Вернуться к комплекту', contact: 'Продолжить оформление', confirm: 'Вернуться к подтверждению', done: 'Вернуться к итогу'}[stage] || 'Продолжить подбор';
   const [siteConfig, setSiteConfig] = useState({primaryUrl: 'https://skynet.ru/', secondaryUrl: '', primaryLabel: 'Сайт SkyNet', secondaryLabel: 'Новый концепт'});
   const [secondSite, setSecondSite] = useState(false);
@@ -136,7 +145,6 @@ export default function App() {
     <div className={`launcher-area ${open ? 'launcher-hidden' : ''}`} onMouseEnter={() => {setHovered(true); setGesture(value => ({name: 'wave', tick: value.tick + 1}));}} onMouseLeave={() => setHovered(false)}>
       {(hint || hovered) && <div className="hello-note"><button className="hint-close" aria-label="Скрыть приветствие" onClick={() => {setHint(false); setHovered(false);}}><X size={14}/></button><span className="hello-kicker">ВАШ ИНТЕРНЕТ. БЕЗ СЛОЖНОСТЕЙ.</span><strong>Привет, я Ская!</strong><span>Помогу найти вашу скорость.</span></div>}
       <button ref={launcher} className="launcher" aria-label="Открыть виртуального помощника Скаю" aria-haspopup="dialog" onMouseEnter={() => {setHovered(true); setGesture(value => ({name: 'wave', tick: value.tick + 1}));}} onFocus={() => setHovered(true)} onBlur={() => setHovered(false)} onClick={() => setOpen(true)}><Mascot gestureTick={gesture.tick} gesture={gesture.name}/><span className="launcher-chat"><MessageCircle size={19}/></span></button>
-      <span className="launcher-name">Спросить Скаю <ArrowUp size={13}/></span>
     </div>
     <dialog ref={dialog} className={`chat-window${expanded ? ' chat-expanded' : ''}`} aria-labelledby="chat-title" onKeyDown={handleDialogKeyDown} onCancel={event => {event.preventDefault(); closeChat();}} onClose={() => {if (!dialog.current?.open) launcher.current?.focus();}} onClick={event => {if (event.target === dialog.current) {const rect = dialog.current.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeChat();}}}>
       <header className="chat-header">
@@ -164,7 +172,7 @@ export default function App() {
           <div ref={flow} id="current-flow" hidden={paused || showMcp}><FlowControls bundle={bundle} busy={busy} send={send}/></div>
         </div>}
       </div>
-      <footer className="chat-footer">{error && <div className="chat-error" role="alert">{error}<button onClick={load} disabled={busy}>Обновить состояние</button></div>}{busy && <p className="operation-status" role="status">Обрабатываю запрос…</p>}{address && !showTopics && <div className="address-bar"><button type="button" className={`address-tag address-tag-${address.status}`} aria-expanded={addressOpen} title={address.name} onClick={() => setAddressOpen(v => !v)}>{addressLabel}</button>{addressOpen && <div className="address-popover" role="status"><span>{address.name}</span>{address.stale && <small>По сохранённым данным на {address.checked_at?.slice(0,10)}; обновление недоступно.</small>}<button type="button" disabled={busy} onClick={async () => {if (await send('edit-address')) setAddressOpen(false);}}>Изменить адрес</button></div>}</div>}<form className="composer" onSubmit={submit}><label className="sr-only" htmlFor="chat-input">Ваш вопрос Скае</label><textarea ref={input} id="chat-input" rows={1} maxLength={2000} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Напишите свой вопрос…" onKeyDown={event => {if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {event.preventDefault(); submit(event);}}}/><button className="send-button" type="submit" aria-label="Отправить сообщение" disabled={busy || !draft.trim()}><ArrowUp size={21}/></button></form>{messages.length > 0 && !showTopics && !showMcp ? <button className="mcp-invite" disabled={busy} onClick={() => send('mcp-intro')}>Продолжить эту беседу по MCP в твоём агенте?</button> : <p className="chat-disclaimer"><ShieldCheck size={13}/><span>{bundle?.catalogue?.stale ? `Каталог от ${bundle.catalogue.snapshot_date || "неизвестной даты"} · обновление недоступно` : "Демо-SMS · тестовые заявки"}</span></p>}</footer>
+      <footer className="chat-footer">{error && <div className="chat-error" role="alert">{error}<button onClick={load} disabled={busy}>Обновить состояние</button></div>}{busy && <p className="operation-status" role="status">Обрабатываю запрос…</p>}{address && !showTopics && <div ref={addressBar} className="address-bar"><button type="button" className={`address-tag address-tag-${address.status}`} aria-expanded={addressOpen} title={address.name} onClick={() => setAddressOpen(v => !v)}>{addressLabel}</button>{addressOpen && <div className="address-popover" role="status"><span>{address.name}</span>{address.stale && <small>По сохранённым данным на {address.checked_at?.slice(0,10)}; обновление недоступно.</small>}<button type="button" disabled={busy} onClick={async () => {if (await send('edit-address')) setAddressOpen(false);}}>Изменить адрес</button></div>}</div>}<form className="composer" onSubmit={submit}><label className="sr-only" htmlFor="chat-input">Ваш вопрос Скае</label><textarea ref={input} id="chat-input" rows={1} maxLength={2000} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Напишите свой вопрос…" onKeyDown={event => {if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {event.preventDefault(); submit(event);}}}/><button className="send-button" type="submit" aria-label="Отправить сообщение" disabled={busy || !draft.trim()}><ArrowUp size={21}/></button></form>{messages.length > 0 && !showTopics && !showMcp ? <button className="mcp-invite" disabled={busy} onClick={() => send('mcp-intro')}>Продолжить эту беседу по MCP в твоём агенте?</button> : <p className="chat-disclaimer"><ShieldCheck size={13}/><span>{bundle?.catalogue?.stale ? `Каталог от ${bundle.catalogue.snapshot_date || "неизвестной даты"} · обновление недоступно` : "Демо-SMS · тестовые заявки"}</span></p>}</footer>
     </dialog>
   </>;
 }

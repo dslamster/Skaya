@@ -13,13 +13,15 @@ const path = require('path');
     await page.getByRole('button', {name: 'Открыть виртуального помощника Скаю'}).click();
     await page.getByRole('button', {name: /Подключить интернет/}).click();
     await page.getByRole('button', {name: 'Квартира', exact: true}).click();
-    await page.getByRole('button', {name: /Есенина улица 1 к 2/}).click();
+    await page.getByLabel('Адрес подключения', {exact:true}).fill('Есенина улица 1 к 2');
+    await page.getByRole('button', {name:'Проверить адрес',exact:true}).click();
     await page.getByRole('button', {name: /Семья, несколько устройств/}).click();
     await page.getByRole('button', {name: 'Выбрать 1000 Мбит/с'}).click();
     await page.getByLabel('Модель вашего роутера').fill('Cudy WR3000');
     await page.getByRole('button', {name: 'Проверить роутер', exact: true}).click();
     await page.getByRole('button', {name: 'Продолжить со своим роутером'}).click();
-    await page.getByRole('button', {name: 'Email · реальный код'}).click();
+    const channels = page.getByRole('group', {name:'Куда отправить код'}).getByRole('button');
+    if (await channels.first().innerText() !== 'Email · реальный код' || await channels.first().getAttribute('aria-pressed') !== 'true') throw new Error('Email is not default');
     for (const width of [1440, 390]) {
       await page.setViewportSize({width, height: 1000});
       const buttons = await page.getByRole('group', {name: 'Куда отправить код'}).boundingBox();
