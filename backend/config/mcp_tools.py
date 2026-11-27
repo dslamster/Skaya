@@ -15,6 +15,7 @@ from .models import Conversation, McpConfirmation, MailDelivery
 from .services import execute_event
 from .workflow import InputError, application_snapshot, public_state
 from .catalogue import CONSENT_URL
+from .mcp_presentation import options
 
 
 ACTIONS = ('start', 'address-topic', 'tariff-topic', 'promo', 'router-topic', 'housing', 'address', 'needs',
@@ -28,6 +29,9 @@ def form(bundle):
     result = {'stage': stage, 'revision': bundle['revision'], 'instructions': 'Покажите пользователю варианты и уточните недостающие поля. Не выбирайте и не подтверждайте за него.'}
     if stage in choices:
         result['choices'] = choices[stage]
+    if stage == 'address' and state.get('address_candidates'):
+        result['choices'] = state['address_candidates']
+        result['instructions'] = 'В адресе неточность. Покажите кандидатов и запросите точный дом у пользователя, затем action=address с выбранным name. Не выбирайте по сходству самостоятельно.'
     if stage == 'tariff':
         result['choices'] = state.get('offers', [])
     if stage == 'equipment':
@@ -42,6 +46,8 @@ def form(bundle):
         result['instructions'] += ' request-code запрашивает код, verify-code принимает value=код. SMS только демонстрационные; email отправляется реально при настроенной почте.'
     if stage == 'confirm':
         result['instructions'] = 'Покажите полный итог и согласие по consent_url. После согласия вызовите skaya_application_prepare. Пользователь получит итог и отдельный код на почту владельца MCP. Не угадывайте код; запросите его у пользователя. Затем skaya_application_submit.'
+    result['options'] = options(bundle)
+    result['display'] = 'Используйте подписи вариантов, не технические значения. Настоящие кнопки — только если клиент их поддерживает; иначе нумерованный список и выбор через skaya_choose.'
     return result
 
 
@@ -49,6 +55,20 @@ def dialogue(access_id):
     access = active(access_id)
     bundle = public_state(Conversation.objects.get(pk=access.conversation_id))
     return {**bundle, 'form': form(bundle)}
+
+
+def choose(access_id, selection, revision):
+    if not isinstance(selection, str) or len(selection) > 300:
+        raise InputError('Выберите номер или подпись предложенного варианта.')
+    bundle = dialogue(access_id)
+    if isinstance(revision, bool) or bundle['revision'] != revision:
+        raise InputError('Выбор изменился. Прочитайте варианты заново.', 409)
+    selection = selection.strip().casefold()
+    matches = [item for item in bundle['form']['options'] if selection in (str(item['number']), item['label'].casefold())]
+    if len(matches) != 1:
+        raise InputError('Такого варианта сейчас нет. Выберите номер из актуального списка или задайте вопрос Скае.')
+    item = matches[0]
+    return action(access_id, item['action'], revision, item['value'])
 
 
 def action(access_id, action, revision, value='', weak=False, channel='phone'):

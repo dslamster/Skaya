@@ -48,7 +48,11 @@ async def main():
                 info = await client.initialize()
                 assert info.server_info.name == 'Ская'
                 tools = await client.list_tools()
-                assert len(tools.tools) == 7
+                assert len(tools.tools) == 8
+                prompts = await client.list_prompts()
+                assert any(prompt.name == 'skaya' for prompt in prompts.prompts)
+                prompt = await client.get_prompt('skaya')
+                assert prompt.messages
                 async def call(name, **arguments):
                     result = await client.call_tool(name, arguments)
                     assert not result.is_error, result
@@ -56,7 +60,9 @@ async def main():
                 state = await call('skaya_dialogue_get')
                 catalogue = await call('skaya_catalogue')
                 assert catalogue['entries']
-                actions = [('start',''), ('housing','flat'), ('address','Есенина улица 1 к 2'), ('needs','basic')]
+                state = await call('skaya_choose', selection='1', revision=state['revision'])
+                state = await call('skaya_choose', selection='Квартира', revision=state['revision'])
+                actions = [('address','Есенина улица 1 к 2'), ('needs','basic')]
                 for action, value in actions:
                     state = await call('skaya_action', action=action, value=value, revision=state['revision'])
                 tariff = state['state']['offers'][0]['key']
@@ -71,7 +77,7 @@ async def main():
                 repeated = await call('skaya_application_submit', confirmation_id=prepared['confirmation_id'], confirmation_code=code, consent=True)
                 assert repeated['state']['application_id'] == state['state']['application_id']
                 assert state['state']['stage'] == 'done'
-                print('PASS: official SDK initialize/list/7 tools, catalogue, address, tariff, router, demo contact, real local confirmation email, application and repeat')
+                print('PASS: official SDK initialize/list/8 tools, prompt /skaya, catalogue, address, tariff, router, demo contact, real local confirmation email, application and repeat')
 
 try:
     asyncio.run(main())

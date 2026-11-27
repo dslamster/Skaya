@@ -4,6 +4,7 @@ import json
 import re
 import http.client
 import ssl
+from difflib import SequenceMatcher
 
 from django.conf import settings
 from django.db import transaction
@@ -151,10 +152,63 @@ def check(value, housing):
 def suggestions(query, housing):
     if not isinstance(query, str) or not 3 <= len(query) <= 200:
         return []
+    query = correct_layout(query)
     row = AddressCache.objects.filter(pk=1).first()
-    if not row or not row.checked_at or not settings.SKAYA_ADDRESS_LIVE_ENABLED:
+    pools = []
+    if row and row.checked_at and row.payload and settings.SKAYA_ADDRESS_LIVE_ENABLED:
+        index, _ = records(row)
+        pools.extend((key, item['name'], 'official') for key, group in index.items() for item in group)
+    pools.extend((normalized(item.name), item.name, 'demo') for item in DemoAddress.objects.filter(housing=housing))
+    words, numbers = normalized(query).split('|')
+    if len(words.replace(' ', '')) < 3:
         return []
-    _, items = records(row)
-    words = re.findall(r'[а-яa-z]+|\d+', query.lower().replace('ё', 'е'))
-    words = [word for word in words if word not in ('ул', 'улица', 'пр', 'дом', 'д', 'к')]
-    return [{'name': item['name'], 'source': 'official'} for item in items if all(word in item['name'].lower().replace('ё', 'е') for word in words)][:8]
+    requested_type = street_type(query)
+    ranked = []
+    scores = {}
+    for key, name, source in pools:
+        street, home = key.split('|')
+        # Never repair a house/corpus number by similarity.
+        if numbers and home != numbers and not home.startswith(numbers + ','):
+            continue
+        if requested_type and street_type(name) != requested_type:
+            continue
+        if street not in scores:
+            scores[street] = 1.0 if all(word in street for word in words.split()) else SequenceMatcher(None, words, street, autojunk=False).ratio()
+        score = scores[street]
+        if score >= .80:
+            ranked.append((score, name, source))
+    if any(source == 'official' for _, _, source in ranked):
+        ranked = [item for item in ranked if item[2] == 'official']
+    result, seen = [], set()
+    for score, name, source in sorted(ranked, key=lambda row: (-row[0], row[2] != 'official', row[1])):
+        if name in seen:
+            continue
+        seen.add(name)
+        result.append({'name': name, 'source': source, 'match': 'exact' if score == 1 else 'similar'})
+        if len(result) == 8:
+            break
+    return result
+
+
+_KEYBOARD = str.maketrans("qwertyuiop[]asdfghjkl;'zxcvbnm,.`", 'йцукенгшщзхъфывапролджэячсмитьбюё')
+
+
+def correct_layout(value):
+    """Translate only runs containing Latin letters; preserve numbers and Russian text."""
+    value = re.sub(r'\s+', ' ', value.strip()).lower()
+    return re.sub(r"[a-z\[\];',.`]+", lambda match: match[0].translate(_KEYBOARD)
+                  if re.search(r'[a-z]', match[0]) else match[0], value)
+
+
+def interpret(value, housing):
+    """Only exact directory-backed layout repair is automatic. Fuzzy matches need selection."""
+    result = check(value, housing)
+    if result['source'] != 'unknown':
+        return result, []
+    corrected = correct_layout(value)
+    if corrected != value.lower().strip():
+        repaired = check(corrected, housing)
+        if repaired['source'] != 'unknown':
+            repaired['input_correction'] = {'original': value, 'recognized': repaired['name']}
+            return repaired, []
+    return result, suggestions(corrected, housing)

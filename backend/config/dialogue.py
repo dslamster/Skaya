@@ -25,7 +25,12 @@ def step_input(text, state):
         return False
     stage = state.get('stage', 'welcome')
     if stage == 'address':
-        return bool(re.search(r'\d', value)) and not re.search(r'роутер|маршрутизатор|мбит|тариф|руб|цен|гигабит', value)
+        if re.search(r'роутер|маршрутизатор|мбит|тариф|руб|цен|гигабит', value):
+            return False
+        if re.search(r'\d', value):
+            return True
+        from . import addresses
+        return bool(addresses.suggestions(value, state.get('housing', 'flat')))
     if stage == 'router':
         return bool(re.fullmatch(r'(?:не знаю(?: модель)?|роутера нет|нет роутера|свой роутер)', value)
                     or re.fullmatch(r'[a-zа-я][a-zа-я\d ._/-]{1,75}', value) and re.search(r'\d', value)

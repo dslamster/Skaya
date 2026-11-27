@@ -14,7 +14,7 @@ const path = require('path');
       await page.getByRole('button', {name: /Подключить интернет/}).click();
       await page.getByRole('button', {name: 'Квартира', exact: true}).click();
       await page.getByLabel('Адрес подключения', {exact: true}).fill(address);
-      await page.getByRole('button', {name: address + ' Источник: SkyNet', exact: true}).click();
+      await page.getByRole('button', {name: address + ' Справочник SkyNet', exact: true}).click();
       await page.locator('.address-result').waitFor();
       const labels = {connected: 'Дом подключён', waiting: 'В планах подключения', business_only: 'Подключение для физлица не подтверждено'};
       if (await page.locator('.address-result-title').innerText() !== labels[status]) throw new Error('Incorrect visible status');

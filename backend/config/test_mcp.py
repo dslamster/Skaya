@@ -130,3 +130,44 @@ class McpTests(TransactionTestCase):
         self.assertEqual(self.client.get('/mcp', HTTP_AUTHORIZATION='Bearer '+self.raw).status_code, 405)
         self.assertEqual(self.client.post('/mcp', '{}', content_type='text/plain', HTTP_AUTHORIZATION='Bearer '+self.raw).status_code, 415)
         self.assertEqual(self.client.post('/mcp', 'x'*16001, content_type='application/json', HTTP_AUTHORIZATION='Bearer '+self.raw).status_code, 413)
+
+    def test_quick_start_prompt_and_human_readable_choices(self):
+        listed = self.rpc('prompts/list').json()['result']
+        self.assertIn('skaya', [item['name'] for item in listed['prompts']])
+        prompt = self.rpc('prompts/get', {'name':'skaya'}).json()['result']
+        self.assertIn('skaya_dialogue_get', prompt['messages'][0]['content']['text'])
+        result = self.rpc('tools/call', {'name':'skaya_dialogue_get','arguments':{}}).json()['result']
+        text = result['content'][0]['text']
+        self.assertTrue(text.startswith('Ская: Привет'))
+        self.assertIn('1. Подключить интернет', text)
+        for technical in ('revision', 'flat', 'house', '"state"', 'skaya_action'):
+            self.assertNotIn(technical, text)
+        self.assertEqual(result['structuredContent']['revision'], 0)
+        self.conversation.refresh_from_db()
+        self.assertEqual(self.conversation.revision, 0)
+
+    def test_number_and_label_selection_use_current_server_options(self):
+        from .workflow import InputError
+        state = mcp_tools.choose(self.access.id, '1', 0)
+        self.assertEqual(state['state']['stage'], 'housing')
+        with self.assertRaises(InputError):
+            mcp_tools.choose(self.access.id,'2',0)
+        state = mcp_tools.choose(self.access.id,'Частный дом',state['revision'])
+        self.assertEqual(state['state']['housing'],'house')
+        self.assertEqual(state['state']['stage'],'address')
+        with self.assertRaises(InputError):
+            mcp_tools.choose(self.access.id, 'application', state['revision'])
+        self.assertEqual(Application.objects.count(), 0)
+
+    def test_conversational_identity_is_preserved_in_readable_reply(self):
+        result = self.rpc('tools/call', {'name':'skaya_message', 'arguments':{'text':'Кто ты?', 'revision':0}}).json()['result']
+        self.assertFalse(result.get('isError', False))
+        self.assertIn('виртуальный помощник Ская', result['content'][0]['text'])
+
+    def test_numbered_options_cannot_bypass_application_confirmation(self):
+        ready = self.ready()
+        from .workflow import InputError
+        self.assertEqual(mcp_tools.form(ready)['options'], [])
+        with self.assertRaises(InputError):
+            mcp_tools.choose(self.access.id,'1',ready['revision'])
+        self.assertEqual(Application.objects.count(), 0)

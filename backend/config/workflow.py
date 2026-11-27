@@ -125,18 +125,29 @@ def apply(conversation, action, data):
     elif action == 'address':
         if not state.get('housing') or not 3 <= len(value.strip()) <= 200:
             raise InputError('Укажите тип жилья и полный адрес до 200 символов.')
+        result, candidates = addresses.interpret(value.strip(), state['housing'])
+        if candidates:
+            conversation.state = {'housing': state['housing'], 'stage': 'address', 'address_candidates': candidates}
+            say(conversation, 'Кажется, в адресе опечатка или не хватает уточнения. Нашла похожие варианты — выберите ваш дом ниже. Статус проверю после выбора.')
+            return
+        if not re.search(r'\d', value) or len(re.sub(r'[^а-яa-z]', '', value.lower())) < 3:
+            conversation.state = {'housing': state['housing'], 'stage': 'address'}
+            say(conversation, 'Напишите название улицы и номер дома. Если забыли переключить раскладку, я постараюсь распознать адрес.')
+            return
+        state.pop('address_candidates', None)
         state.pop('tariff', None)
         state.pop('equipment', None)
-        state['address'] = addresses.check(value.strip(), state['housing'])
+        state['address'] = result
         status = state['address']['status']
         official = state['address']['source'] == 'official'
         suffix = ''
+        prefix = 'Похоже, раскладка не переключилась. Распознала адрес: ' + result['name'] + '. ' if result.get('input_correction') else ''
         if official:
             if state['address'].get('stale'):
                 suffix = ' По сохранённым данным на ' + state['address']['checked_at'][:10] + ': сейчас обновить статус не удалось.'
         if status == 'connected':
             state['stage'] = 'needs'
-            say(conversation, ('Ваш дом подключён. Подберём предварительный вариант: точные условия тарифа и акции по адресу нужно будет подтвердить.' if official else 'В учебной базе дом подключён. Подберём доступный здесь тариф:') + ' Как вы пользуетесь интернетом?' + suffix, status='connected')
+            say(conversation, prefix + ('Ваш дом подключён. Подберём предварительный вариант: точные условия тарифа и акции по адресу нужно будет подтвердить.' if official else 'В учебной базе дом подключён. Подберём доступный здесь тариф:') + ' Как вы пользуетесь интернетом?' + suffix, status='connected')
         else:
             state['stage'] = 'contact'
             if official:
@@ -148,7 +159,7 @@ def apply(conversation, action, data):
                 text = {'waiting': 'В учебном сценарии дом ожидает подключения. Можно оставить тестовый контакт для уведомления; сроков подключения мы не обещаем.',
                     'unavailable': 'В учебном сценарии дом пока не подключён. Можно сохранить запрос на проверку технической возможности.',
                     'unknown': 'Не удалось однозначно найти дом в доступных справочниках. Это не означает, что подключение невозможно. Уточните адрес через подсказки или сохраните тестовый запрос.'}[status]
-            say(conversation, text + suffix, status=status)
+            say(conversation, prefix + text + suffix, status=status)
     elif action == 'needs':
         if state.get('address', {}).get('status') != 'connected' or value not in ('basic', 'family', 'heavy'):
             raise InputError('Сначала проверьте подключённый адрес и выберите нагрузку.')

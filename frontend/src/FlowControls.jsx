@@ -22,6 +22,7 @@ export default function FlowControls({bundle, send, busy}) {
   const stage = state.stage;
   const [address, setAddress] = useState('');
   const [addressSuggestions, setAddressSuggestions] = useState([]);
+  const [editedCandidatesRevision, setEditedCandidatesRevision] = useState(null);
   const [model, setModel] = useState('');
   const [weak, setWeak] = useState(false);
   const [phone, setPhone] = useState('');
@@ -31,7 +32,7 @@ export default function FlowControls({bundle, send, busy}) {
   const [consent, setConsent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   useEffect(() => {
-    if (stage !== 'address' || address.trim().length < 3 || !bundle?.address_live_enabled) {setAddressSuggestions([]); return;}
+    if (stage !== 'address' || address.trim().length < 3) {setAddressSuggestions([]); return;}
     const controller = new AbortController();
     const timer = setTimeout(() => {
       fetch(`/api/addresses/?q=${encodeURIComponent(address.trim())}&housing=${state.housing}`, {signal: controller.signal})
@@ -54,14 +55,15 @@ export default function FlowControls({bundle, send, busy}) {
   const mailStatus = {pending: 'Письмо ожидает отправки.', sending: 'Отправка начата. Результат пока неизвестен.', accepted: 'Письмо принято почтовым сервером. Проверьте «Входящие» и «Спам».', failed: stage === 'done' ? 'Не удалось отправить письмо. Заявка сохранена.' : 'Почтовый сервер не принял письмо. Проверьте адрес и запросите новый код.', unknown: 'Результат отправки неизвестен. Проверьте почту; автоматического повтора не будет.'};
   if (bundle?.mail_sandbox) mailStatus.accepted = 'Письмо принято локальным тестовым ящиком. Во внешнюю почту оно не отправлялось.';
   const demoCode = bundle?.sms_mode === 'demo' ? [...(bundle.messages || [])].reverse().find(message => message.demo_code)?.demo_code : null;
+  const addressOptions = state.address_candidates?.length && editedCandidatesRevision !== bundle?.revision ? state.address_candidates : addressSuggestions;
 
   return <div className="flow-controls" aria-busy={busy}>
     {state.address && <AddressStatus address={state.address}/>}
     {stage === 'welcome' && <div className="quick-replies"><button disabled={busy} onClick={() => send('start')}>Подключить интернет</button><button disabled={busy} onClick={() => send('router-topic')}>Проверить роутер</button></div>}
     {stage === 'housing' && <div className="quick-replies"><button disabled={busy} onClick={() => action('housing', 'flat')}>Квартира</button><button disabled={busy} onClick={() => action('housing', 'house')}>Частный дом</button></div>}
     {stage === 'address' && <section className="flow-panel">
-      <form onSubmit={event => {event.preventDefault(); action('address', address);}}><label htmlFor="address-input">Адрес подключения</label><input id="address-input" value={address} onChange={event => setAddress(event.target.value)} maxLength={200} required placeholder="Улица и номер дома"/><button className="flow-primary" disabled={busy || !address.trim()}><MapPin size={16}/> Проверить адрес</button></form>
-      {addressSuggestions.length > 0 && <><p className="flow-note">Адреса официального справочника — выберите точный дом:</p><div className="address-examples">{addressSuggestions.map(item => <button disabled={busy} key={item.name} onClick={() => {setAddress(item.name); action('address', item.name);}}>{item.name}<small>Источник: SkyNet</small></button>)}</div></>}
+      <form onSubmit={event => {event.preventDefault(); action('address', address);}}><label htmlFor="address-input">Адрес подключения</label><input id="address-input" value={address} onChange={event => {setAddress(event.target.value); setEditedCandidatesRevision(bundle.revision); setAddressSuggestions([]);}} maxLength={200} required placeholder="Улица и номер дома"/><button className="flow-primary" disabled={busy || !address.trim()}><MapPin size={16}/> Проверить адрес</button></form>
+      {addressOptions.length > 0 && <><p className="flow-note">Возможно, вы имели в виду — выберите точный дом:</p><div className="address-examples">{addressOptions.map(item => <button disabled={busy} key={item.name} onClick={() => {setAddress(item.name); action('address', item.name);}}>{item.name}<small>{item.source === 'official' ? 'Справочник SkyNet' : 'Учебный пример'}</small></button>)}</div></>}
       <p className="flow-note">Запасные учебные примеры (включая список команды). Если официальный дом найден, используем его реальный статус:</p>
       <div className="address-examples">{bundle.addresses.filter(item => item.housing === state.housing && (!address.trim() || item.name.toLowerCase().includes(address.toLowerCase()))).slice(0, 6).map(item => <button disabled={busy} key={item.name} onClick={() => action('address', item.name)}>{item.name}<small>{{connected: 'Демо-список: подключён', waiting: 'Демо-список: ожидает', unavailable: 'Демо-список: не подключён'}[item.status]}</small></button>)}</div>
     </section>}
