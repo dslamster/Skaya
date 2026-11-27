@@ -25,6 +25,9 @@ const path = require('path');
       }
       const greeting = await ask('привет');
       if (!(await greeting.innerText()).includes('Здравствуйте')) throw new Error('Greeting was a stub');
+      const thinking = await ask('еще думаю');
+      if (!(await thinking.innerText()).includes('не торопитесь')) throw new Error('Thinking was not acknowledged');
+      if ((await thinking.innerText()).includes('генераци')) throw new Error('Technical generation notice shown');
       await ask('Кто ты?');
       if (!(await page.locator('.message-row.assistant').last().innerText()).includes('виртуальный помощник Ская')) throw new Error('Identity missing');
       await page.locator('.conversation-resume button').click();
@@ -61,5 +64,18 @@ const path = require('path');
       console.log(`PASS ${width}: greeting, identity, contextual aside, visible answer, explicit resume, preserved router/contact drafts`);
       await context.close();
     }
+    const page = await browser.newPage();
+    await page.route('https://skynet.ru/**', route => route.fulfill({body:'<html></html>'}));
+    await page.route('**/api/session/', route => route.fulfill({json:{revision:1,state:{stage:'welcome'},addresses:[],messages:[
+      {role:'assistant',text:'Помогу разобраться с тарифом.\n\nСправочная подсказка без генерации ИИ.'},
+      {role:'assistant',text:'Уточним ваш вопрос.\n\nСейчас ИИ недоступен; это справочная подсказка без генерации.'},
+      {role:'assistant',text:'Не удалось проверить адрес. Попробуйте позже.'},
+    ]}}));
+    await page.goto(process.env.SKAYA_TEST_URL || 'http://127.0.0.1:4173/');
+    await page.getByRole('button',{name:'Открыть виртуального помощника Скаю'}).click();
+    await page.locator('.messages').waitFor();
+    const history = await page.locator('.messages').innerText();
+    if(history.includes('генераци')||!history.includes('Не удалось проверить адрес'))throw new Error('Legacy notices or genuine error handled incorrectly');
+    console.log('PASS: legacy engine notices hidden; actual operation error preserved');
   } finally {await browser.close();}
 })().catch(error => {console.error(error); process.exitCode = 1;});

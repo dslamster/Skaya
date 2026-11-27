@@ -51,6 +51,5 @@ def answer(question, facts, context=None):
                 return {'text': text[:4000], 'provider': provider}
         except (HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, IndexError, TypeError):
             continue
-    return {'text': fallback(question, facts, context) + ('\n\nСейчас ИИ недоступен; это справочная подсказка без генерации.'
-                     if configured else '\n\nСправочная подсказка без генерации ИИ.'),
+    return {'text': fallback(question, facts, context),
             'provider': 'unavailable' if configured else 'rules'}

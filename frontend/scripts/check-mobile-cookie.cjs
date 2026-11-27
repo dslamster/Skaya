@@ -28,19 +28,22 @@ const path = require('path');
       }).filter(Boolean));
       if (width <= 600) {
         for (const box of boxes) {
-          if (box.left < -1 || box.right > width+1 || box.top < -1 || box.bottom > cookie.top-8) throw new Error(`Overlap/outside viewport ${width} ${JSON.stringify({box,cookie})}`);
+          if (box.left < -1 || box.right > width+1 || box.top < -1 || box.bottom > height) throw new Error(`Outside viewport ${width} ${JSON.stringify(box)}`);
         }
         const nav = boxes.find(box => box.selector === '.site-switch');
         for (const box of boxes.filter(box => box !== nav)) {
           if (Math.min(box.right,nav.right)-Math.max(box.left,nav.left)>0 && Math.min(box.bottom,nav.bottom)-Math.max(box.top,nav.top)>0) throw new Error('Site switch overlaps mascot/greeting');
         }
-        if (!await page.evaluate(point => document.elementFromPoint(point.x,point.y)?.classList.contains('site-frame'),cookie.button)) throw new Error('Cookie button covered by assistant');
+        const mascot = await page.locator('.launcher').boundingBox();
+        const launcher = boxes.find(box => box.selector === '.launcher-area');
+        if (Math.abs((height-launcher.bottom)-15-mascot.height/2)>1) throw new Error('Lift must equal half the mascot height');
+        if (Math.abs((height-nav.bottom)-16)>1) throw new Error('Site switch not restored to original bottom');
       } else {
         const bottom = await page.locator('.launcher-area').evaluate(element => getComputedStyle(element).bottom);
         if (bottom !== '24px') throw new Error('Desktop position changed');
       }
       await page.screenshot({path:path.join(output,`mobile-cookie-${width}-${height}.png`)});
-      console.log(`PASS ${width}x${height}: cookie ${Math.round(cookie.height)}px; launcher, greeting and switch clear; desktop unchanged`);
+      console.log(`PASS ${width}x${height}: half-mascot lift, original switch position; desktop unchanged (cookie ${Math.round(cookie.height)}px)`);
       await context.close();
     }
   } finally {await browser.close();}

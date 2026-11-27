@@ -11,6 +11,9 @@ const topics = [
   {id: 'promo', label: 'Узнать об акциях', icon: Tag, answer: 'Акции могут отличаться от дома к дому. Для точного подбора начнём с адреса подключения.'},
 ];
 
+// Hide only the two obsolete engine notices in existing history; retain actual errors and demo labels.
+const messageText = text => text.replace(/\n\n(?:Справочная подсказка без генерации ИИ\.|Сейчас ИИ недоступен; это справочная подсказка без генерации\.)\s*$/, '');
+
 function Diagnostics() {
   const [status, setStatus] = useState('Проверяем соединение…');
   useEffect(() => {
@@ -148,7 +151,7 @@ export default function App() {
           <div className="topics-grid">{topics.map(({id, label, icon: Icon}) => <button className="topic-button" disabled={busy} key={id} onClick={() => selectTopic(id)}><Icon size={19}/><span>{label}</span><ArrowRight className="topic-arrow" size={15}/></button>)}</div>
         </div>}
         {messages.length > 0 && <div className="conversation" hidden={showTopics}><div className="conversation-marker"><span/> Начало разговора</div>
-          <div className="messages" role="log" aria-label="Сообщения">{messages.map((message, index) => <div key={index} ref={index === messages.length - 1 && message.role === 'assistant' ? latestReply : undefined} className={`message-row ${message.role}`}>{message.role === 'assistant' && <span className="message-avatar"><Mascot/></span>}<div className="message-bubble">{message.role === 'assistant' && <span className="message-author">Ская</span>}<p>{message.text}</p></div></div>)}</div>
+          <div className="messages" role="log" aria-label="Сообщения">{messages.map((message, index) => <div key={index} ref={index === messages.length - 1 && message.role === 'assistant' ? latestReply : undefined} className={`message-row ${message.role}`}>{message.role === 'assistant' && <span className="message-avatar"><Mascot/></span>}<div className="message-bubble">{message.role === 'assistant' && <span className="message-author">Ская</span>}<p>{message.role === 'assistant' ? messageText(message.text) : message.text}</p></div></div>)}</div>
           {paused && <div className="conversation-resume"><button disabled={busy} aria-expanded={false} aria-controls="current-flow" onClick={resumeFlow}>{resumeLabel}<ArrowRight size={17}/></button>{stage !== 'welcome' && <p>Выбор сохранён. Можно продолжить или задать ещё вопрос.</p>}</div>}
           <div ref={flow} id="current-flow" hidden={paused}><FlowControls bundle={bundle} busy={busy} send={send}/></div>
         </div>}

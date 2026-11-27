@@ -194,6 +194,16 @@ class WorkflowTests(TestCase):
         self.assertIn('названия одного устройства', self.bundle['messages'][-1]['text'])
         self.event('text', {'value': 'Дорогой роутер для плотных стен'})
         self.assertIn('сама по себе этого не гарантирует', self.bundle['messages'][-1]['text'])
+        self.assertNotIn('генераци', self.bundle['messages'][-1]['text'])
+
+    @patch('config.api.providers.answer')
+    def test_thinking_reply_keeps_current_step_without_model(self, answer):
+        self.event('start')
+        for question in ('еще думаю', 'ещё подумаю', 'пока не решила'):
+            self.event('text', {'value': question})
+            self.assertIn('не торопитесь', self.bundle['messages'][-1]['text'])
+            self.assertEqual(self.bundle['state']['stage'], 'housing')
+        answer.assert_not_called()
 
 
     @override_settings(SKAYA_EMAIL_ENABLED=True, EMAIL_HOST='localhost', DEFAULT_FROM_EMAIL='skaya@example.test',
@@ -310,4 +320,5 @@ class ProviderTests(TestCase):
         with patch('config.providers.urlopen', side_effect=URLError('down')) as send:
             result = providers.answer('Интернет', [])
         self.assertEqual(result['provider'], 'unavailable')
+        self.assertNotIn('генераци', result['text'])
         self.assertEqual(send.call_count, 2)

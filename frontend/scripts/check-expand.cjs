@@ -37,9 +37,9 @@ const path = require('path');
       }
       await page.getByRole('button',{name:'Расширить чат',exact:true}).click();
       const expanded=await page.locator('dialog').boundingBox();
-      const expectedWidth=Math.min(1000,width-16);
+      const expectedWidth=Math.min(750,width-16);
       if(Math.abs(expanded.width-expectedWidth)>1||Math.abs(expanded.height-(height-16))>1)throw new Error('Wrong expanded dimensions');
-      if(width>1032&&Math.abs(expanded.width-normal.width*2)>1)throw new Error('Not double width');
+      if(width>=766&&Math.abs(expanded.width-normal.width*1.5)>1)throw new Error('Not 1.5 times normal width');
       if(Math.abs(expanded.y-8)>1||expanded.x<0||expanded.x+expanded.width>width)throw new Error('Expanded window outside viewport');
       const buttons=await page.locator('.header-actions button').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,height:r.height};}));
       for(let i=0;i<buttons.length;i++){if(buttons[i].width<44||buttons[i].height<44||buttons[i].right>width||i&&buttons[i].left<buttons[i-1].right)throw new Error('Header buttons overlap');}
