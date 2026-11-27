@@ -10,7 +10,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from .models import AddressCache, DemoAddress, CatalogueEntry
+from .models import AddressCache, CatalogueEntry
 
 SOURCE = 'https://skynet.ru/data/addresses.json'
 _cached = ('', {}, [])
@@ -141,11 +141,6 @@ def check(value, housing):
                 return {**record, 'source': 'official', 'source_url': SOURCE, 'checked_at': timezone.localtime(row.checked_at).isoformat(),
                     'stale': row.status == 'failed' or timezone.localtime(row.checked_at).date() != timezone.localdate(),
                     'tariff_keys': keys if record['status'] == 'connected' else [], 'tariff_eligibility': 'unverified'}
-    candidates = DemoAddress.objects.filter(housing=housing)
-    matches = [item for item in candidates if normalized(item.name) == normalized(value)]
-    if len(matches) == 1:
-        item = matches[0]
-        return {'name': item.name, 'status': item.status, 'source': 'demo', 'tariff_keys': item.tariff_keys}
     return {'name': value, 'status': 'unknown', 'source': 'unknown', 'tariff_keys': []}
 
 
@@ -158,7 +153,6 @@ def suggestions(query, housing):
     if row and row.checked_at and row.payload and settings.SKAYA_ADDRESS_LIVE_ENABLED:
         index, _ = records(row)
         pools.extend((key, item['name'], 'official') for key, group in index.items() for item in group)
-    pools.extend((normalized(item.name), item.name, 'demo') for item in DemoAddress.objects.filter(housing=housing))
     words, numbers = normalized(query).split('|')
     if len(words.replace(' ', '')) < 3:
         return []

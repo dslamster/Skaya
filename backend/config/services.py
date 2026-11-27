@@ -24,6 +24,9 @@ def execute_event(conversation, action, data, revision, rate, guard=None):
     if action == 'request-code' and data.get('channel') == 'email':
         rate('mail', 15)
     stage = conversation.state.get('stage', 'welcome')
+    if conversation.state.get('address', {}).get('source') == 'demo' and action not in ('address', 'housing', 'edit-address', 'mcp-intro', 'mcp-access'):
+        generated = None
+        action = 'edit-address'
     if action == 'text':
         text = data.get('value', '')
         if not isinstance(text, str) or not text.strip() or len(text) > 2000:

@@ -185,12 +185,13 @@ class OfficialAddressTests(TestCase):
         self.assertTrue(result['stale'])
         self.assertEqual(result['status'], 'connected')
 
-    def test_demo_fallback_and_team_list_are_labelled(self):
+    def test_no_demo_fallback_when_official_data_unavailable(self):
         AddressCache.objects.all().delete()
         with patch('config.addresses.fetch_directory', side_effect=TimeoutError()):
             result = addresses.check('Альпийский пер., 16', 'flat')
-        self.assertEqual(result['source'], 'demo')
-        self.assertEqual(result['status'], 'waiting')
+        self.assertEqual(result['source'], 'unknown')
+        self.assertEqual(result['status'], 'unknown')
+        self.assertEqual(addresses.suggestions('Альпийский 16', 'flat'), [])
         self.assertEqual(DemoAddress.objects.count(), 33)
 
     def test_invalid_snapshot_never_replaces_good_data(self):

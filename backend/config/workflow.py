@@ -14,7 +14,7 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
 from .catalogue import CONSENT_URL, SNAPSHOT_DATE, normalize_address
-from .models import Application, CatalogueEntry, DemoAddress, MailDelivery
+from .models import Application, CatalogueEntry, MailDelivery
 from . import mailing, mcp_config
 from .catalogue_sync import info as catalogue_info
 from . import addresses
@@ -51,12 +51,18 @@ def application_snapshot(state):
 
 def public_state(conversation):
     state = {key: value for key, value in conversation.state.items() if not key.startswith('_')}
+    messages = conversation.messages
+    if state.get('address', {}).get('source') == 'demo':
+        state = {'housing': state.get('housing', 'flat'), 'stage': 'address'}
+        messages = [{'role': 'assistant', 'text': 'Проверим адрес заново по актуальным данным. Введите улицу и номер дома.'}]
+    elif state.get('address_candidates'):
+        state['address_candidates'] = [item for item in state['address_candidates'] if item.get('source') == 'official']
     state['stage'] = state.get('stage', 'welcome')
     channel = state.get('contact_channel', 'phone')
     state['verified'] = bool(conversation.state.get('_verified_' + channel))
     state['retry_after'] = max(0, int(conversation.state.get('_sent_at', 0) + 60 - time.time()))
-    return {'state': state, 'messages': conversation.messages, 'revision': conversation.revision,
-            'addresses': list(DemoAddress.objects.values('name', 'housing', 'status')),
+    return {'state': state, 'messages': messages, 'revision': conversation.revision,
+            'addresses': [],
             'consent_url': CONSENT_URL, 'snapshot_date': SNAPSHOT_DATE, 'sms_mode': 'demo',
             'email_available': mailing.enabled(), 'manager_mail_available': bool(settings.SKAYA_MANAGER_EMAIL),
             'mail_sandbox': settings.DEBUG and settings.EMAIL_HOST in ('127.0.0.1', 'localhost') and settings.EMAIL_PORT == 1025,
@@ -68,6 +74,10 @@ def public_state(conversation):
 def apply(conversation, action, data):
     state = conversation.state
     stage = state.get('stage', 'welcome')
+    if state.get('address', {}).get('source') == 'demo' and action not in ('housing', 'edit-address', 'address', 'mcp-intro', 'mcp-access'):
+        conversation.state = {'housing': state.get('housing', 'flat'), 'stage': 'address'}
+        say(conversation, 'Проверим адрес заново по актуальным данным. Введите улицу и номер дома.')
+        return
     value = data.get('value', '')
     if not isinstance(value, str) or len(value) > 2000:
         raise InputError('Введите текст не длиннее 2000 символов.')
@@ -104,9 +114,9 @@ def apply(conversation, action, data):
             say(conversation, 'Адрес уже известен. Расскажите, как будете пользоваться интернетом.')
         else:
             state['stage'] = 'housing'
-            say(conversation, 'Где хотите подключить интернет?' + (' Проверим возможность подключения по вашему адресу.' if settings.SKAYA_ADDRESS_LIVE_ENABLED else ' Проверка доступности в этом режиме учебная.'))
+            say(conversation, 'Где хотите подключить интернет? Проверим возможность подключения по вашему адресу.')
     elif action == 'mcp-intro':
-        say(conversation, 'Можем продолжить в вашем ИИ-агенте. Введите email — пришлю адрес MCP-сервера и личный ключ. Этот ключ даст доступ к нашему текущему диалогу, подбору и тестовым заявкам. Не пересылайте его другим людям.', form='mcp')
+        say(conversation, 'Если захотите вернуться к нашему подбору позже в своём ИИ-агенте, введите email. Пришлю адрес MCP и личный ключ к этому диалогу.', form='mcp')
     elif action == 'mcp-access':
         from .mcp_access import issue
         issue(conversation, value)
@@ -118,7 +128,7 @@ def apply(conversation, action, data):
         if value not in ('flat', 'house'):
             raise InputError('Выберите квартиру или частный дом.')
         conversation.state = state = {'housing': value, 'stage': 'address'}
-        say(conversation, 'Введите улицу и номер дома, затем выберите точный адрес из подсказок. Учебные примеры обозначены отдельно.' if settings.SKAYA_ADDRESS_LIVE_ENABLED else 'Введите улицу и номер дома или выберите учебный адрес. Данные о покрытии здесь демонстрационные.')
+        say(conversation, 'Введите улицу и номер дома, затем выберите точный адрес из подсказок.')
     elif action == 'edit-address':
         conversation.state = state = {'housing': state.get('housing', 'flat'), 'stage': 'address'}
         say(conversation, 'Укажите новый адрес. Зависимые условия будут подобраны заново.')
@@ -147,7 +157,7 @@ def apply(conversation, action, data):
                 suffix = ' По сохранённым данным на ' + state['address']['checked_at'][:10] + ': сейчас обновить статус не удалось.'
         if status == 'connected':
             state['stage'] = 'needs'
-            say(conversation, prefix + ('Ваш дом подключён. Подберём предварительный вариант: точные условия тарифа и акции по адресу нужно будет подтвердить.' if official else 'В учебной базе дом подключён. Подберём доступный здесь тариф:') + ' Как вы пользуетесь интернетом?' + suffix, status='connected')
+            say(conversation, prefix + 'Ваш дом подключён. Подберём предварительный вариант: точные условия тарифа и акции по адресу нужно будет подтвердить. Как вы пользуетесь интернетом?' + suffix, status='connected')
         else:
             state['stage'] = 'contact'
             if official:
