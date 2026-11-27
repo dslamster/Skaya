@@ -34,10 +34,17 @@ WSGI_APPLICATION = 'config.wsgi.application'
 INSTALLED_APPS = ['django.contrib.contenttypes', 'config']
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+SESSION_ENGINE = 'django.contrib.sessions.backends.signed_cookies'
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+SESSION_COOKIE_AGE = 86400
+DATA_UPLOAD_MAX_MEMORY_SIZE = 16000
+SKAYA_SMS_MODE = 'demo'
 DATABASES = {'default': {
     'ENGINE': 'django.db.backends.mysql',
     'NAME': os.environ.get('DB_NAME', 'skaya_sandbox'),
@@ -45,6 +52,7 @@ DATABASES = {'default': {
     'PASSWORD': os.environ.get('DB_PASSWORD', ''),
     'HOST': os.environ.get('DB_HOST', '127.0.0.1'),
     'PORT': os.environ.get('DB_PORT', '3306'),
+    'TEST': {'CHARSET': 'utf8mb4', 'COLLATION': 'utf8mb4_unicode_ci'},
     'OPTIONS': {
         'charset': 'utf8mb4',
         'connect_timeout': 5,
@@ -56,6 +64,8 @@ USE_TZ = True
 TIME_ZONE = 'Europe/Moscow'
 LANGUAGE_CODE = 'ru'
 CSRF_TRUSTED_ORIGINS = ['https://skynet.dwashaga.ru']
+if DEBUG:
+    CSRF_TRUSTED_ORIGINS += ['http://127.0.0.1:5173', 'http://localhost:5173', 'http://127.0.0.1:4173']
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 SECURE_CONTENT_TYPE_NOSNIFF = True
