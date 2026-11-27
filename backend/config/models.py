@@ -7,6 +7,33 @@ class CatalogueEntry(models.Model):
     data = models.JSONField()
 
 
+class CatalogueSnapshot(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=16)
+    entries = models.JSONField(default=list)
+    sources = models.JSONField(default=list)
+    warnings = models.JSONField(default=list)
+    error = models.CharField(max_length=300, blank=True)
+
+
+class CatalogueState(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    snapshot = models.ForeignKey(CatalogueSnapshot, null=True, on_delete=models.PROTECT)
+    last_attempt_date = models.DateField(null=True)
+    status = models.CharField(max_length=16, default='seed')
+    attempt_id = models.UUIDField(null=True)
+
+
+class AddressCache(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    payload = models.JSONField(default=dict)
+    checksum = models.CharField(max_length=64, blank=True)
+    checked_at = models.DateTimeField(null=True)
+    last_attempt_date = models.DateField(null=True)
+    status = models.CharField(max_length=16, default='empty')
+
+
 class DemoAddress(models.Model):
     name = models.CharField(max_length=200, unique=True, db_collation='utf8mb4_unicode_ci')
     housing = models.CharField(max_length=12)

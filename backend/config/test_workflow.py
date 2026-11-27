@@ -8,10 +8,11 @@ from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
 from django.core import mail
 
-from .models import Application, Conversation, MailDelivery
+from .models import Application, Conversation, MailDelivery, CatalogueEntry
 from . import providers
 
 
+@override_settings(SKAYA_CATALOGUE_AUTO_REFRESH=False, SKAYA_ADDRESS_LIVE_ENABLED=False)
 class WorkflowTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -53,6 +54,9 @@ class WorkflowTests(TestCase):
         self.verify()
         self.event('application', {'consent': False}, expected=400)
         self.event('application', {'consent': True})
+        changed = CatalogueEntry.objects.get(pk='want-1000')
+        changed.data['price'] += 100
+        changed.save()
         self.event('application', {'consent': True})
         self.assertEqual(Application.objects.count(), 1)
         snapshot = Application.objects.get().snapshot

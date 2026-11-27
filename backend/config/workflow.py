@@ -16,6 +16,8 @@ from django.utils.crypto import salted_hmac
 from .catalogue import CONSENT_URL, SNAPSHOT_DATE, normalize_address
 from .models import Application, CatalogueEntry, DemoAddress, MailDelivery
 from . import mailing
+from .catalogue_sync import info as catalogue_info
+from . import addresses
 
 
 class InputError(Exception):
@@ -35,6 +37,11 @@ def available(state):
             and (not entry.data.get('promo_until') or entry.data['promo_until'] >= today)]
 
 
+def same_terms(left, right):
+    ignored = {'snapshot_date', 'checked_at', 'source_evidence'}
+    return {k: v for k, v in left.items() if k not in ignored} == {k: v for k, v in right.items() if k not in ignored}
+
+
 def public_state(conversation):
     state = {key: value for key, value in conversation.state.items() if not key.startswith('_')}
     state['stage'] = state.get('stage', 'welcome')
@@ -46,7 +53,8 @@ def public_state(conversation):
             'consent_url': CONSENT_URL, 'snapshot_date': SNAPSHOT_DATE, 'sms_mode': 'demo',
             'email_available': mailing.enabled(), 'manager_mail_available': bool(settings.SKAYA_MANAGER_EMAIL),
             'mail_sandbox': settings.DEBUG and settings.EMAIL_HOST in ('127.0.0.1', 'localhost') and settings.EMAIL_PORT == 1025,
-            'mail_status': mailing.statuses(conversation)}
+            'mail_status': mailing.statuses(conversation), 'catalogue': catalogue_info(),
+            'address_live_enabled': settings.SKAYA_ADDRESS_LIVE_ENABLED}
 
 
 def apply(conversation, action, data):
@@ -88,7 +96,7 @@ def apply(conversation, action, data):
             say(conversation, 'Адрес уже известен. Расскажите, как будете пользоваться интернетом.')
         else:
             state['stage'] = 'housing'
-            say(conversation, 'Где хотите подключить интернет? Проверка доступности в этом прототипе учебная.')
+            say(conversation, 'Где хотите подключить интернет?' + (' Проверим публичный справочник официальной формы SkyNet.' if settings.SKAYA_ADDRESS_LIVE_ENABLED else ' Проверка доступности в этом режиме учебная.'))
     elif action == 'router-topic':
         state['stage'] = 'router'
         say(conversation, 'Напишите модель роутера или выберите пример ниже. Если сигнал слабый в комнатах, отметьте это отдельно.')
@@ -96,29 +104,38 @@ def apply(conversation, action, data):
         if value not in ('flat', 'house'):
             raise InputError('Выберите квартиру или частный дом.')
         conversation.state = state = {'housing': value, 'stage': 'address'}
-        say(conversation, 'Введите улицу и номер дома или выберите учебный адрес. Данные о покрытии здесь демонстрационные.')
+        say(conversation, 'Введите улицу и номер дома. Подсказки используют публичный справочник SkyNet; учебные примеры обозначены отдельно.' if settings.SKAYA_ADDRESS_LIVE_ENABLED else 'Введите улицу и номер дома или выберите учебный адрес. Данные о покрытии здесь демонстрационные.')
     elif action == 'edit-address':
         conversation.state = state = {'housing': state.get('housing', 'flat'), 'stage': 'address'}
         say(conversation, 'Укажите новый адрес. Зависимые условия будут подобраны заново.')
     elif action == 'address':
         if not state.get('housing') or not 3 <= len(value.strip()) <= 200:
             raise InputError('Укажите тип жилья и полный адрес до 200 символов.')
-        entry = next((item for item in DemoAddress.objects.filter(housing=state['housing'])
-                      if normalize_address(item.name) == normalize_address(value)), None)
         state.pop('tariff', None)
         state.pop('equipment', None)
-        state['address'] = {'name': entry.name if entry else value.strip(), 'status': entry.status if entry else 'unknown',
-                            'tariff_keys': entry.tariff_keys if entry else [], 'source': 'demo'}
+        state['address'] = addresses.check(value.strip(), state['housing'])
         status = state['address']['status']
+        official = state['address']['source'] == 'official'
+        suffix = ''
+        if official:
+            suffix = ' Источник — справочник официальной формы SkyNet, проверен ' + state['address']['checked_at'][:10] + '.'
+            if state['address'].get('stale'):
+                suffix += ' Обновление недоступно, использована последняя сохранённая версия.'
         if status == 'connected':
             state['stage'] = 'needs'
-            say(conversation, 'В учебной базе дом подключён. Подберём доступный здесь тариф: как вы пользуетесь интернетом?', status='connected')
+            say(conversation, ('Дом отмечен подключённым. Конкретные тарифы и право на акцию по этому адресу пока не подтверждены; подберём предварительный вариант.' if official else 'В учебной базе дом подключён. Подберём доступный здесь тариф:') + ' Как вы пользуетесь интернетом?' + suffix, status='connected')
         else:
             state['stage'] = 'contact'
-            text = {'waiting': 'В учебном сценарии дом ожидает подключения. Можно оставить тестовый контакт для уведомления; сроков подключения мы не обещаем.',
+            if official:
+                text = {'waiting': 'По справочнику SkyNet дом ожидает подключения. Срок не указан; можно сохранить тестовый запрос на уведомление.',
+                    'business_only': 'Официальная форма указывает: в этом доме подключают только юридических лиц. Подключение квартиры для физлица не подтверждено. Можно сохранить тестовый запрос на уточнение.',
+                    'unavailable': 'В справочнике дом не отмечен подключённым или ожидающим подключения. Это не обещание отсутствия будущих планов. Можно сохранить тестовый запрос на техническую проверку.',
+                    'unknown': 'Официальный статус дома не определён. Нужна техническая проверка.'}[status]
+            else:
+                text = {'waiting': 'В учебном сценарии дом ожидает подключения. Можно оставить тестовый контакт для уведомления; сроков подключения мы не обещаем.',
                     'unavailable': 'В учебном сценарии дом пока не подключён. Можно сохранить запрос на проверку технической возможности.',
-                    'unknown': 'Адреса нет в учебной базе. Это не означает, что подключение невозможно. Можно сохранить тестовый запрос на техническую проверку.'}[status]
-            say(conversation, text, status=status)
+                    'unknown': 'Не удалось однозначно найти дом в доступных справочниках. Это не означает, что подключение невозможно. Уточните адрес через подсказки или сохраните тестовый запрос.'}[status]
+            say(conversation, text + suffix, status=status)
     elif action == 'needs':
         if state.get('address', {}).get('status') != 'connected' or value not in ('basic', 'family', 'heavy'):
             raise InputError('Сначала проверьте подключённый адрес и выберите нагрузку.')
@@ -257,12 +274,22 @@ def apply(conversation, action, data):
             raise InputError('Подтвердите выбранный контакт и отметьте согласие.')
         if not state.get('address') or (state['address']['status'] == 'connected' and not state.get('tariff')):
             raise InputError('Сначала завершите подбор для адреса.')
-        if state.get('tariff') and not any(item == state['tariff'] for item in available(state)):
-            raise InputError('Условия тарифа изменились или акция завершена. Подберите тариф заново.', 409)
         snapshot = {key: state.get(key) for key in ('housing', 'address', 'needs', 'tariff', 'router', 'equipment', 'phone')}
         if channel == 'email':
             snapshot.update(email=state['email'], contact_channel='email')
         fingerprint = hashlib.sha256(json.dumps(snapshot, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        previous = Application.objects.filter(conversation=conversation).first()
+        if previous:
+            if previous.fingerprint != fingerprint:
+                raise InputError('Заявка с другими условиями уже сохранена. Начните новый диалог.', 409)
+            state['stage'], state['application_id'] = 'done', str(previous.id)
+            return
+        if state.get('tariff') and not any(same_terms(item, state['tariff']) for item in available(state)):
+            raise InputError('Условия тарифа изменились или акция завершена. Подберите тариф заново.', 409)
+        if state.get('equipment'):
+            current = CatalogueEntry.objects.filter(key=state['equipment']['key']).first()
+            if not current or not same_terms(current.data, state['equipment']):
+                raise InputError('Условия оборудования изменились. Подберите комплект заново.', 409)
         application, created = Application.objects.get_or_create(conversation=conversation,
             defaults={'fingerprint': fingerprint, 'snapshot': {**snapshot, 'consent_url': CONSENT_URL, 'consent_at': timezone.now().isoformat(), 'mode': 'demo'}})
         if application.fingerprint != fingerprint:
@@ -276,7 +303,9 @@ def apply(conversation, action, data):
                 context = {'number': str(application.id)[:8].upper(), 'address': state['address']['name'],
                     'tariff': f"{tariff.get('name', 'Запрос на проверку / уведомление')}" + (f" · {tariff['speed']} Мбит/с · {tariff['price']} ₽/мес." if tariff else ''),
                     'equipment': f"{equipment['name']} · {equipment['price']} ₽ однократно" if equipment else 'Свой роутер',
-                    'activation': tariff.get('activation'), 'terms': tariff.get('terms', '')}
+                    'activation': tariff.get('activation'), 'terms': tariff.get('terms', ''),
+                    'address_note': 'Статус дома взят из публичного справочника SkyNet; доступность конкретного тарифа требует подтверждения.' if state['address'].get('source') == 'official' else 'Проверка адреса учебная.',
+                    'catalogue_date': tariff.get('snapshot_date', catalogue_info()['snapshot_date'])}
                 transaction.on_commit(lambda: mailing.deliver(delivery.id, context))
             if mailing.enabled() and settings.SKAYA_MANAGER_EMAIL:
                 recipient = settings.SKAYA_MANAGER_EMAIL
@@ -291,7 +320,9 @@ def apply(conversation, action, data):
                 manager_context = {'number': str(application.id)[:8].upper(), 'address': state['address']['name'],
                     'tariff': tariff.get('name', 'Запрос на проверку / уведомление') + (f" · {tariff['price']} ₽/мес." if tariff else ''),
                     'equipment': equipment.get('name', 'Свой роутер'), 'activation': tariff.get('activation'),
-                    'terms': tariff.get('terms', ''), 'contact': state[channel], 'channel': channel}
+                    'terms': tariff.get('terms', ''), 'contact': state[channel], 'channel': channel,
+                    'address_note': 'Статус дома взят из публичного справочника SkyNet; доступность конкретного тарифа требует подтверждения.' if state['address'].get('source') == 'official' else 'Проверка адреса учебная.',
+                    'catalogue_date': tariff.get('snapshot_date', catalogue_info()['snapshot_date'])}
                 if valid_recipient:
                     transaction.on_commit(lambda: mailing.deliver(manager.id, manager_context))
     else:

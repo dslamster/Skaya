@@ -5,6 +5,7 @@ export default function FlowControls({bundle, send, busy}) {
   const state = bundle?.state || {};
   const stage = state.stage;
   const [address, setAddress] = useState('');
+  const [addressSuggestions, setAddressSuggestions] = useState([]);
   const [model, setModel] = useState('');
   const [weak, setWeak] = useState(false);
   const [phone, setPhone] = useState('');
@@ -13,6 +14,17 @@ export default function FlowControls({bundle, send, busy}) {
   const [code, setCode] = useState('');
   const [consent, setConsent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  useEffect(() => {
+    if (stage !== 'address' || address.trim().length < 3 || !bundle?.address_live_enabled) {setAddressSuggestions([]); return;}
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      fetch(`/api/addresses/?q=${encodeURIComponent(address.trim())}&housing=${state.housing}`, {signal: controller.signal})
+        .then(response => {if (!response.ok) throw new Error(); return response.json();})
+        .then(data => setAddressSuggestions(data.items || []))
+        .catch(() => {if (!controller.signal.aborted) setAddressSuggestions([]);});
+    }, 300);
+    return () => {clearTimeout(timer); controller.abort();};
+  }, [address, stage, state.housing, bundle?.address_live_enabled]);
   useEffect(() => {if (state.phone) setPhone('+' + state.phone);}, [state.phone]);
   useEffect(() => {if (state.email) setEmail(state.email);}, [state.email]);
   useEffect(() => {setChannel(state.contact_channel || 'phone'); setCode('');}, [state.contact_channel]);
@@ -28,12 +40,14 @@ export default function FlowControls({bundle, send, busy}) {
   const demoCode = bundle?.sms_mode === 'demo' ? [...(bundle.messages || [])].reverse().find(message => message.demo_code)?.demo_code : null;
 
   return <div className="flow-controls" aria-busy={busy}>
+    {state.address && <p className="flow-note address-source">{state.address.source === 'official' ? <>Статус: <a href="https://skynet.ru/order/" target="_blank" rel="noreferrer">официальный справочник SkyNet</a> · {new Date(state.address.checked_at).toLocaleDateString('ru-RU')}{state.address.stale && ' · сохранённая версия, обновление недоступно'}. Точный тариф по адресу требует подтверждения.</> : state.address.source === 'demo' ? 'Статус адреса учебный: запасной список. Это не результат официальной проверки.' : 'Официальный статус адреса не определён.'}</p>}
     {stage === 'welcome' && <div className="quick-replies"><button disabled={busy} onClick={() => send('start')}>Подключить интернет</button><button disabled={busy} onClick={() => send('router-topic')}>Проверить роутер</button></div>}
     {stage === 'housing' && <div className="quick-replies"><button disabled={busy} onClick={() => action('housing', 'flat')}>Квартира</button><button disabled={busy} onClick={() => action('housing', 'house')}>Частный дом</button></div>}
     {stage === 'address' && <section className="flow-panel">
       <form onSubmit={event => {event.preventDefault(); action('address', address);}}><label htmlFor="address-input">Адрес подключения</label><input id="address-input" value={address} onChange={event => setAddress(event.target.value)} maxLength={200} required placeholder="Улица и номер дома"/><button className="flow-primary" disabled={busy || !address.trim()}><MapPin size={16}/> Проверить адрес</button></form>
-      <p className="flow-note">Учебные адреса — выберите пример или введите свой:</p>
-      <div className="address-examples">{bundle.addresses.filter(item => item.housing === state.housing).map(item => <button disabled={busy} key={item.name} onClick={() => action('address', item.name)}>{item.name}<small>{{connected: 'Учебный: подключён', waiting: 'Учебный: ожидает', unavailable: 'Учебный: не подключён'}[item.status]}</small></button>)}</div>
+      {addressSuggestions.length > 0 && <><p className="flow-note">Адреса официального справочника — выберите точный дом:</p><div className="address-examples">{addressSuggestions.map(item => <button disabled={busy} key={item.name} onClick={() => {setAddress(item.name); action('address', item.name);}}>{item.name}<small>Источник: SkyNet</small></button>)}</div></>}
+      <p className="flow-note">Запасные учебные примеры (включая список команды). Если официальный дом найден, используем его реальный статус:</p>
+      <div className="address-examples">{bundle.addresses.filter(item => item.housing === state.housing && (!address.trim() || item.name.toLowerCase().includes(address.toLowerCase()))).slice(0, 6).map(item => <button disabled={busy} key={item.name} onClick={() => action('address', item.name)}>{item.name}<small>{{connected: 'Демо-список: подключён', waiting: 'Демо-список: ожидает', unavailable: 'Демо-список: не подключён'}[item.status]}</small></button>)}</div>
     </section>}
     {stage === 'needs' && <div className="needs-options">
       {[['basic', '1–2 человека', 'Общение, учёба и видео'], ['family', 'Семья, несколько устройств', 'Созвоны, фильмы и игры одновременно'], ['heavy', 'Большие загрузки', 'Тяжёлые файлы и максимум скорости']].map(([key, title, subtitle]) => <button disabled={busy} key={key} onClick={() => action('needs', key)}><strong>{title}</strong><small>{subtitle}</small><ArrowRight size={17}/></button>)}

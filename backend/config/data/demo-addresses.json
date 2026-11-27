@@ -1,0 +1,204 @@
+[
+  {
+    "name": "Русановская ул., 18/3",
+    "housing": "flat",
+    "status": "connected",
+    "tariff_keys": [
+      "want-100",
+      "want-400",
+      "want-1000"
+    ]
+  },
+  {
+    "name": "Русановская ул., 15/1",
+    "housing": "flat",
+    "status": "connected",
+    "tariff_keys": [
+      "want-100",
+      "want-400",
+      "want-1000"
+    ]
+  },
+  {
+    "name": "Витебский пр-кт, 47/2",
+    "housing": "flat",
+    "status": "connected",
+    "tariff_keys": [
+      "want-100",
+      "want-400",
+      "want-1000"
+    ]
+  },
+  {
+    "name": "Кондратьевский пр-кт, 79",
+    "housing": "flat",
+    "status": "connected",
+    "tariff_keys": [
+      "want-100",
+      "want-400",
+      "want-1000"
+    ]
+  },
+  {
+    "name": "Ветеранов пр-кт, 108/1",
+    "housing": "flat",
+    "status": "connected",
+    "tariff_keys": [
+      "want-100",
+      "want-400",
+      "want-1000"
+    ]
+  },
+  {
+    "name": "Катерников ул., 3 стр. 1",
+    "housing": "flat",
+    "status": "connected",
+    "tariff_keys": [
+      "want-100",
+      "want-400",
+      "want-1000"
+    ]
+  },
+  {
+    "name": "Ильюшина ул., 15 корп. 2 лит. А",
+    "housing": "flat",
+    "status": "connected",
+    "tariff_keys": [
+      "want-100",
+      "want-400",
+      "want-1000"
+    ]
+  },
+  {
+    "name": "Просвещения пр-кт, 33/1",
+    "housing": "flat",
+    "status": "connected",
+    "tariff_keys": [
+      "want-100",
+      "want-400",
+      "want-1000"
+    ]
+  },
+  {
+    "name": "Звёздная ул., 20",
+    "housing": "flat",
+    "status": "connected",
+    "tariff_keys": [
+      "want-100",
+      "want-400",
+      "want-1000"
+    ]
+  },
+  {
+    "name": "Трамвайный пр-кт, 21/3",
+    "housing": "flat",
+    "status": "connected",
+    "tariff_keys": [
+      "want-100",
+      "want-400",
+      "want-1000"
+    ]
+  },
+  {
+    "name": "Альпийский пер., 16",
+    "housing": "flat",
+    "status": "waiting",
+    "tariff_keys": []
+  },
+  {
+    "name": "ул. Стрельбищенская, 15/15 к2",
+    "housing": "flat",
+    "status": "waiting",
+    "tariff_keys": []
+  },
+  {
+    "name": "пос. Шушары, ул. Первомайская, 8",
+    "housing": "flat",
+    "status": "waiting",
+    "tariff_keys": []
+  },
+  {
+    "name": "Полюстровский пр., 77",
+    "housing": "flat",
+    "status": "waiting",
+    "tariff_keys": []
+  },
+  {
+    "name": "ул. Седова, 148",
+    "housing": "flat",
+    "status": "waiting",
+    "tariff_keys": []
+  },
+  {
+    "name": "пр. Энтузиастов, 56",
+    "housing": "flat",
+    "status": "waiting",
+    "tariff_keys": []
+  },
+  {
+    "name": "Гаражный проезд, 23к2",
+    "housing": "flat",
+    "status": "waiting",
+    "tariff_keys": []
+  },
+  {
+    "name": "Заневский пр., 42",
+    "housing": "flat",
+    "status": "waiting",
+    "tariff_keys": []
+  },
+  {
+    "name": "Арцеуловская аллея, 15",
+    "housing": "flat",
+    "status": "waiting",
+    "tariff_keys": []
+  },
+  {
+    "name": "Кронштадт, пр. Ленина, 31",
+    "housing": "flat",
+    "status": "unavailable",
+    "tariff_keys": []
+  },
+  {
+    "name": "Пушкин, ул. Магазейная, 42",
+    "housing": "flat",
+    "status": "unavailable",
+    "tariff_keys": []
+  },
+  {
+    "name": "Петергоф, Разводная ул., 10",
+    "housing": "flat",
+    "status": "unavailable",
+    "tariff_keys": []
+  },
+  {
+    "name": "Стрельна, Ораниенбаумский пр., 1",
+    "housing": "flat",
+    "status": "unavailable",
+    "tariff_keys": []
+  },
+  {
+    "name": "Зеленогорск, пр. Ленина, 10",
+    "housing": "flat",
+    "status": "unavailable",
+    "tariff_keys": []
+  },
+  {
+    "name": "Сестрорецк, ул. Максима Горького, 5",
+    "housing": "flat",
+    "status": "unavailable",
+    "tariff_keys": []
+  },
+  {
+    "name": "Невский пр., 147",
+    "housing": "flat",
+    "status": "unavailable",
+    "tariff_keys": []
+  },
+  {
+    "name": "Вознесенский пр., 7",
+    "housing": "flat",
+    "status": "unavailable",
+    "tariff_keys": []
+  }
+]

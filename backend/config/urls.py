@@ -18,4 +18,4 @@ def health(request):
     return JsonResponse({'status': 'ok'})
 
 
-urlpatterns = [path('api/health/', health), path('api/session/', api.session), path('api/event/', api.event)]
+urlpatterns = [path('api/health/', health), path('api/session/', api.session), path('api/event/', api.event), path('api/addresses/', api.address_suggestions)]

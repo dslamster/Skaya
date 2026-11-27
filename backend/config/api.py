@@ -12,7 +12,9 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
 from . import providers
-from .models import CatalogueEntry, Conversation, RateWindow
+from .catalogue_sync import ensure_catalogue, read_catalogue
+from . import addresses
+from .models import Conversation, RateWindow
 from .workflow import InputError, apply, public_state, say
 
 
@@ -64,7 +66,16 @@ def conversation_for(request, create=False):
 @ensure_csrf_cookie
 @guarded
 def session(request):
+    ensure_catalogue()
     return JsonResponse(public_state(conversation_for(request, create=True)))
+
+
+@require_GET
+@never_cache
+@guarded
+def address_suggestions(request):
+    rate(request, 'address-suggest', 120)
+    return JsonResponse({'items': addresses.suggestions(request.GET.get('q', ''), request.GET.get('housing', 'flat'))})
 
 
 @require_POST
@@ -82,6 +93,7 @@ def event(request):
     if not isinstance(revision, int) or isinstance(revision, bool):
         raise InputError('Обновите состояние диалога.')
     rate(request, 'events', 180)
+    ensure_catalogue()
     conversation = conversation_for(request)
     if action == 'reset':
         rate(request, 'conversation', 60)
@@ -95,6 +107,8 @@ def event(request):
     if action == 'request-code' and data.get('channel') == 'email':
         rate(request, 'mail', 15)
     stage = conversation.state.get('stage', 'welcome')
+    if action in ('housing', 'address') or action == 'text' and stage == 'address':
+        addresses.refresh()
     question = data.get('value', '')
     faq = isinstance(question, str) and bool(re.search(r'почему|сколько стоит|что такое|как выбрать|\?', question, re.I))
     if action == 'text' and (stage not in ('address', 'needs', 'router') or faq):
@@ -105,8 +119,13 @@ def event(request):
             if re.search(r'интернет|тариф|роутер|подключ|мбит|скорост|wi.?fi|вай.?фай|скай|акци|mesh', text, re.I):
                 rate(request, 'ai', 30)
                 # No address, phone, transcript or private settings sent to providers.
-                facts = [entry.data for entry in CatalogueEntry.objects.all()]
+                today = timezone.localdate().isoformat()
+                rows, fresh = read_catalogue()
+                facts = [row for row in rows if not row.get('promo_until') or row['promo_until'] >= today]
                 generated = providers.answer(text, facts)
+                generated['catalogue_revision'] = fresh['revision']
+                if fresh['stale']:
+                    generated['text'] = 'Использую последнюю сохранённую версию каталога от ' + str(fresh['snapshot_date'] or 'неизвестной даты') + '. Обновление недоступно. ' + generated['text']
             else:
                 generated = {'text': 'Я помогаю с домашним интернетом SkyNet. Выберите подключение, тариф, акцию или проверку роутера.', 'provider': 'rules'}
     with transaction.atomic():
@@ -117,7 +136,7 @@ def event(request):
             raise InputError('Диалог достиг лимита. Начните новый разговор.', 429)
         if generated:
             conversation.messages.append({'role': 'user', 'text': data['value'].strip()})
-            say(conversation, generated['text'], provider=generated['provider'])
+            say(conversation, generated['text'], provider=generated['provider'], catalogue_revision=generated.get('catalogue_revision'))
         else:
             apply(conversation, action, data)
         conversation.revision += 1

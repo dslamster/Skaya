@@ -46,6 +46,8 @@ SESSION_COOKIE_SAMESITE = 'Lax'
 SESSION_COOKIE_AGE = 86400
 DATA_UPLOAD_MAX_MEMORY_SIZE = 16000
 SKAYA_SMS_MODE = 'demo'
+SKAYA_CATALOGUE_AUTO_REFRESH = os.environ.get('SKAYA_CATALOGUE_AUTO_REFRESH', 'true').lower() in ('1', 'true')
+SKAYA_ADDRESS_LIVE_ENABLED = os.environ.get('SKAYA_ADDRESS_LIVE_ENABLED', 'true').lower() in ('1', 'true')
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 if os.environ.get('MAIL_MAILER', 'smtp') not in ('', 'smtp'):
     raise ImproperlyConfigured('MAIL_MAILER must be smtp')
