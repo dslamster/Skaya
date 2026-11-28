@@ -69,6 +69,7 @@ mascot=re.sub(r'\{`([^`]+)`\}',r'"\1"',mascot)
 assert not any(x in mascot for x in ('{','ref=','className','${'))
 
 template=(ROOT/'presentation/skaya-guide.template.html').read_text(encoding='utf-8')
+template=template.replace('</style>', '@media(max-width:900px){.top-actions .text-link{display:inline-flex}}@media(max-width:600px){.top-actions{gap:8px}.top-actions .text-link{font-size:12px;white-space:nowrap}.top-actions .text-link svg{width:14px;height:14px}.topbar{gap:6px}}\n</style>',1)
 template=template.replace('<title>Ская — памятка для защиты</title>', '<title>Ская — понятно о домашнем интернете</title>')
 template=re.sub(r'<meta name="description"[^>]+>', '<meta name="description" content="Возможности Скаи, жизненные ситуации и понятные ответы о домашнем интернете.">',template)
 template=template.replace('Памятка команды для защиты','Помощник по домашнему интернету')
