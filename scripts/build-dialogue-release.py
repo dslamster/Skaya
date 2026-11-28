@@ -9,7 +9,7 @@ from dotenv import dotenv_values
 
 root = Path(__file__).resolve().parent.parent
 build = sys.argv[1] if len(sys.argv) > 1 else '011'
-assert build in ('011', '012', '013', '014', '015', '016', '017', '018', '019', '020', '022', '023', '025', '026', '027', '028', '030', '031', '032', '033'), 'Unsupported release'
+assert build in ('011', '012', '013', '014', '015', '016', '017', '018', '019', '020', '022', '023', '025', '026', '027', '028', '030', '031', '032', '033', '034'), 'Unsupported release'
 entries = {}
 for directory, target in [('backend', 'backend'), ('frontend/dist', 'public')]:
     for source in sorted((root / directory).rglob('*')):
@@ -21,21 +21,21 @@ for directory, target in [('backend', 'backend'), ('frontend/dist', 'public')]:
 assert 'public/index.html' in entries and 'backend/config/dialogue.py' in entries
 entries[f'BUILD-{build}.md'] = (root / f'deployment/BUILD-{build}.md').read_bytes()
 entries['CHECKS.md'] = (root / f'docs/build-{build}-checks.md').read_bytes()
-if build in ('022', '023', '025', '026', '027', '028', '030', '031', '032', '033'):
+if build in ('022', '023', '025', '026', '027', '028', '030', '031', '032', '033', '034'):
     entries['docs/mcp.md'] = (root / 'docs/mcp.md').read_bytes()
-if build in ('030', '031', '032', '033'):
+if build in ('030', '031', '032', '033', '034'):
     entries['docs/skydmin.md']=(root/'docs/skydmin.md').read_bytes()
     entries['scripts/configure-admin-key.py']=(root/'scripts/configure-admin-key.py').read_bytes()
 entries['env.example'] = (root / '.env.example').read_bytes()
-if build in ('031','032','033'):
+if build in ('031','032','033','034'):
     entries['sql/031-instructions.sql']=(root/'releases/031-instructions.sql').read_bytes()
     assert 'public/skydmin/index.html' in entries and 'backend/config/migrations/0007_assistant_instructions.py' in entries
     tree=ast.parse(entries['backend/config/assistant_instructions.py'].decode('utf-8'))
     base=next(ast.literal_eval(node.value) for node in tree.body if isinstance(node,ast.Assign) and any(isinstance(target,ast.Name) and target.id=='BASE_INSTRUCTIONS' for target in node.targets))
     assert not any(base[:100].encode('utf-8') in data for name,data in entries.items() if name.startswith('public/')), 'Base prompt entered public files'
-if build in ('032','033'):
+if build in ('032','033','034'):
     entries['docs/respectful-dialogue.md']=(root/'docs/respectful-dialogue.md').read_bytes()
-if build=='033':
+if build in ('033','034'):
     entries['sql/033-primary-instructions.sql']=(root/'releases/033-primary-instructions.sql').read_bytes()
     assert 'backend/config/migrations/0008_primary_instructions.py' in entries
 for private in [root/'local-data/skaya-local.env',root/'local-data/skydmin-review.env']:
@@ -56,4 +56,4 @@ with ZipFile(archive) as bundle:
         assert hashlib.sha256(bundle.read(name)).hexdigest() == checksum
 (root / f'releases/BUILD-{build}.md').write_bytes(entries[f'BUILD-{build}.md'])
 (root / f'releases/skaya-build-{build}.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  ' + archive.name + '\n', encoding='ascii')
-print('PASS:', archive.name, archive.stat().st_size, 'bytes; manifest and private-value checks verified;', 'SQL 033 + prerequisite 031 included' if build=='033' else 'prerequisite SQL 031 included; no new schema changes' if build=='032' else 'SQL 031 included' if build=='031' else 'no SQL changes')
+print('PASS:', archive.name, archive.stat().st_size, 'bytes; manifest and private-value checks verified;', 'no new schema; prerequisite SQL 031/033 included' if build=='034' else 'SQL 033 + prerequisite 031 included' if build=='033' else 'prerequisite SQL 031 included; no new schema changes' if build=='032' else 'SQL 031 included' if build=='031' else 'no SQL changes')
