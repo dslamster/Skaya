@@ -1,6 +1,7 @@
 """Build a standalone, audience-facing guide from curated public descriptions."""
 import base64
 import html
+import json
 from pathlib import Path
 import re
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -46,19 +47,23 @@ technology = [
  ('Продолжение через MCP', 'Совместимый внешний помощник работает с той же беседой и её выбранными параметрами через ограниченный личный доступ.'),
 ]
 
+from public_guide_content import groups, technology, boundaries
+internal=json.loads((ROOT/'docs/defense-guide-content.json').read_text(encoding='utf-8'))
+features=[item for _,_,items in groups for item in items]
+scenarios=internal['scenarios']
+assert len(features)==38 and len(scenarios)==len(boundaries)==24 and len(technology)==23
 chevron='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
 feature_groups=[]
-for index, (title, lead, items) in enumerate([
-    ('От первого вопроса до понятного выбора', 'Ская помогает разобраться в предложениях и выбрать подходящий вариант.', features[:4]),
-    ('Разговор в удобном темпе', 'Можно уточнять детали, возвращаться к выбору и продолжать беседу.', features[4:8]),
-    ('Внимательное общение', 'Сложные вопросы можно обсудить простыми словами.', features[8:]),
-], 1):
+for index, (title, lead, items) in enumerate(groups, 1):
     cards=''.join(f'<article class="feature" data-search><h3>{e(name)}</h3><p>{e(body)}</p></article>' for name,body in items)
     feature_groups.append(f'<section class="feature-group" data-group><div class="group-head"><span class="group-number">{index:02}</span><div><h2>{e(title)}</h2><p>{e(lead)}</p></div></div><div class="feature-grid">{cards}</div></section>')
 scenario_html=[]
-for i,(title,situation,phrase,result) in enumerate(scenarios,1):
+for i,item in enumerate(scenarios,1):
     ident=f'S-{i:02}'
-    scenario_html.append(f'''<details class="scenario" id="{ident}" data-search data-category="Все ситуации"{' open' if i==1 else ''}><summary><span class="scenario-number">{ident}</span><span class="summary-main"><span class="eyebrow">Жизненная ситуация</span><h3>{e(title)}</h3><span class="summary-preview">{e(situation)}</span></span><span class="expand-icon">{chevron}</span></summary><div class="scenario-body"><div class="scene-quote"><div class="quote-heading"><span class="eyebrow">С чего начать разговор</span><button class="copy-button" type="button" data-copy="{ident}">Скопировать</button></div><blockquote id="phrase-{ident}">{e(phrase)}</blockquote></div><div class="scene-columns"><section><h4>Что можно рассказать Скае</h4><p class="tech-explanation">{e(situation)}</p></section><section class="scene-result"><h4>Чем поможет Ская</h4><p>{e(result)}</p></section></div></div></details>''')
+    category=item['category']; title=item['title']; situation=item['situation'].replace('материалы заказчикам','материалы клиентам').replace('Будущий абонент нужен для','Интернет нужен для'); phrase=item['opening']; result=item['outcome']; boundary=boundaries[i-1]
+    scenario_html.append(f'''<details class="scenario" id="{ident}" data-search data-category="{e(category)}"{' open' if i==1 else ''}><summary><span class="scenario-number">{ident}</span><span class="summary-main"><span class="eyebrow">{e(category)}</span><h3>{e(title)}</h3><span class="summary-preview">{e(situation)}</span></span><span class="expand-icon">{chevron}</span></summary><div class="scenario-body"><div class="scene-quote"><div class="quote-heading"><span class="eyebrow">С чего начать разговор</span><button class="copy-button" type="button" data-copy="{ident}">Скопировать</button></div><blockquote id="phrase-{ident}">{e(phrase)}</blockquote></div><div class="scene-columns"><section><h4>Что можно рассказать Скае</h4><p class="tech-explanation">{e(situation)}</p></section><section class="scene-result"><h4>Чем поможет Ская</h4><p>{e(result)}</p></section></div><div class="boundary"><strong>Что важно учесть</strong><p>{e(boundary)}</p></div></div></details>''')
+categories=list(dict.fromkeys(item['category'] for item in scenarios))
+filters='<button type="button" class="filter active" aria-pressed="true" data-filter="all">Все ситуации</button>'+''.join(f'<button type="button" class="filter" aria-pressed="false" data-filter="{e(category)}">{e(category)}</button>' for category in categories)
 tech_html=''.join(f'<details class="tech-item" data-search><summary><span class="scenario-number">{i:02}</span><span class="summary-main"><h3>{e(title)}</h3><span class="summary-preview">{e(body)}</span></span><span class="expand-icon">{chevron}</span></summary><div class="tech-body"><p class="tech-explanation">{e(body)}</p></div></details>' for i,(title,body) in enumerate(technology,1))
 logo=base64.b64encode((ROOT/'frontend/public/skynet-logo.svg').read_bytes()).decode()
 mascot=(ROOT/'frontend/src/Mascot.jsx').read_text(encoding='utf-8')
@@ -81,7 +86,7 @@ template=template.replace('Технологии, данные и правила'
 start=template.index('<section class="tab-panel" id="features"')
 end=template.index('</main>',start)
 panels='''<section class="tab-panel" id="features" role="tabpanel" aria-labelledby="tab-features" tabindex="0"><div class="panel-heading"><div><div class="panel-kicker">01 · Возможности</div><h2>Всё, что помогает человеку</h2><p>Ская помогает разобраться в домашнем интернете и подготовить осознанный выбор.</p></div></div><aside class="callout"><strong>О сохранении выбора</strong><p>Сейчас заявка тестовая и автоматически на подключение не передаётся. SMS демонстрационные; отправка писем зависит от настройки почты.</p></aside>'''+''.join(feature_groups)+'''</section>
-<section class="tab-panel" id="scenarios" role="tabpanel" aria-labelledby="tab-scenarios" tabindex="0"><div class="panel-heading"><div><div class="panel-kicker">02 · Люди и ситуации</div><h2>Житейские задачи для разговора со Скаей</h2><p>Выберите знакомую ситуацию, чтобы увидеть пример вопроса и узнать, чем может помочь Ская.</p></div></div><aside class="callout blue"><strong>Как пользоваться ситуациями</strong><p>Откройте карточку и посмотрите пример начала разговора. Вопрос можно скопировать и изменить под себя.</p></aside><div class="filters"><button type="button" class="filter active" aria-pressed="true" data-filter="all">Все ситуации</button></div>'''+''.join(scenario_html)+'''</section>
+<section class="tab-panel" id="scenarios" role="tabpanel" aria-labelledby="tab-scenarios" tabindex="0"><div class="panel-heading"><div><div class="panel-kicker">02 · Люди и ситуации</div><h2>Житейские задачи для разговора со Скаей</h2><p>Выберите знакомую ситуацию, чтобы увидеть пример вопроса и узнать, чем может помочь Ская.</p></div></div><aside class="callout blue"><strong>Как пользоваться ситуациями</strong><p>Откройте карточку и посмотрите пример начала разговора. Вопрос можно скопировать и изменить под себя.</p></aside><div class="filters">'''+filters+'''</div>'''+''.join(scenario_html)+'''</section>
 <section class="tab-panel" id="technology" role="tabpanel" aria-labelledby="tab-technology" tabindex="0"><div class="panel-heading"><div><div class="panel-kicker">03 · Простыми словами</div><h2>Как устроена помощь</h2><p>Коротко о том, откуда берутся ответы и почему некоторые сведения требуют уточнения.</p></div></div><aside class="callout"><strong>Сначала факты, потом объяснение</strong><p>Ская помогает понять известные условия. Если сведений недостаточно, результат требует уточнения.</p></aside>'''+tech_html+'''</section>
 '''
 template=template[:start]+panels+template[end:]
