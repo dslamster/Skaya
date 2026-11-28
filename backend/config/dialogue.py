@@ -5,6 +5,16 @@ COMPANY_REPLY = ('Я Ская, виртуальный помощник комп�
     'Помогаю с домашним интернетом: проверить адрес, разобраться в тарифах и акциях, подобрать роутер.')
 
 
+def self_model_question(text):
+    """Questions about Skaya's own model, not the visitor's equipment."""
+    value = re.sub(r'[^\w\s]', ' ', text.casefold().replace('ё', 'е'))
+    if re.search(r'\b(?:роутер\w*|маршрутизатор\w*|телефон\w*|оборудован\w*)\b', value):
+        return False
+    technical = re.search(r'\b(?:модел\w*|нейросет\w*|llm|ии|искусственн\w* интеллект\w*)\b', value)
+    self_reference = re.search(r'\b(?:ты|вы|тебя|вас|твоя|твои|твоей|твоего|твою|ваша|ваш|вашей|себе|ска[яеию]|работаешь|работаете)\b', value)
+    return bool(technical and self_reference and re.search(r'\b(?:какая|какой|какую|что|кто|на чем|на какой|расскажи|назови)\b', value))
+
+
 def company_question(text):
     """Recognize affiliation to the ISP without confusing equipment or AI vendors."""
     value = re.sub(r'[^\w\s]', ' ', text.casefold().replace('ё', 'е'))
@@ -47,6 +57,11 @@ def company_reply(text):
 
 
 def social_reply(text, state):
+    if self_model_question(text):
+        return COMPANY_REPLY
+    technology = connection_technology_reply(text)
+    if technology:
+        return technology
     identity = company_reply(text)
     if identity:
         return identity
@@ -63,6 +78,26 @@ def social_reply(text, state):
     if re.fullmatch(r'(?:а )?как (?:у тебя )?дела(?: ская)?', value):
         return 'Я на связи и готова помочь! Что хотите узнать о домашнем интернете?'
     return None
+
+
+def connection_technology_reply(text):
+    """Explain technology without inferring a property's last-mile medium."""
+    value = text.casefold().replace('ё', 'е')
+    optical = re.search(r'оптоволок|оптик|волокон|\b(?:fiber|fibre|ftth|pon|gpon)\b', value)
+    ethernet = re.search(r'\bethernet\b|эзернет|вит(?:ая|ой|ую) пар', value)
+    if not optical and not ethernet:
+        return None
+    # Questions about device ports/cables are ordinary equipment consultations.
+    if re.search(r'роутер|маршрутизатор|порт|кабель (?:купить|выбрать|заменить)', value) and not re.search(r'тариф|дом|подключен|провайдер', value):
+        return None
+    if optical and ethernet:
+        return ('Оптоволокно и Ethernet могут использоваться на разных участках одной сети. '
+            'По тарифу и статусу дома я не могу определить, какой кабель заведут в квартиру. Это нужно уточнить у специалиста SkyNet по вашему адресу.')
+    if optical:
+        return ('Понимаю, вам важно оптоволокно до квартиры. Тариф сам по себе не подтверждает технологию подключения по адресу. '
+            'У меня нет проверенных данных об этом участке сети — нужно уточнить у специалиста SkyNet.')
+    return ('Ethernet — способ передачи данных, часто по кабелю «витая пара»; оптоволокно тоже может использоваться на других участках сети. '
+        'По тарифу и статусу дома нельзя определить, какой кабель заведут именно в квартиру. Технологию подключения по адресу нужно уточнить у специалиста SkyNet; можем продолжить подбор.')
 
 
 def step_input(text, state):

@@ -47,11 +47,7 @@ filters='<button type="button" class="filter active" aria-pressed="true" data-fi
 video=''.join(f'''<li><div class="shoot-time">{e(item['time'])}</div><div><h4>{e(item['title'])}</h4><p>{e(item['body'])}</p>{f'<a class="scene-link" href="#scenarios/{e(item["scenario"])}">Открыть сценарий {e(item["scenario"])} {icon("arrow")}</a>' if item['scenario'] else ''}</div></li>''' for item in data['video'])
 feature_count=sum(len(group['items']) for group in data['features'])
 
-fontdir=ROOT/'frontend/node_modules/@fontsource-variable/manrope'
-def fontface(subset,unicode_range):
-    blob=base64.b64encode((fontdir/f'files/manrope-{subset}-wght-normal.woff2').read_bytes()).decode()
-    return f"@font-face{{font-family:Manrope;src:url(data:font/woff2;base64,{blob}) format('woff2');font-weight:200 800;font-display:swap;unicode-range:{unicode_range};}}"
-fonts=fontface('cyrillic','U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116')+fontface('latin','U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF')
+fonts=''
 logo=base64.b64encode((ROOT/'frontend/public/skynet-logo.svg').read_bytes()).decode()
 favicon=base64.b64encode((ROOT/'frontend/public/favicon.svg').read_bytes()).decode()
 # Reuse the actual product mascot, do not draw a replacement or a fake screenshot.
@@ -68,7 +64,7 @@ template=(ROOT/'presentation/skaya-guide.template.html').read_text(encoding='utf
 values={'FONTS':fonts,'LOGO':logo,'FAVICON':favicon,'MASCOT':mascot,'FEATURES':''.join(features),
     'FAQ':faq,'SCENARIOS':''.join(scenarios),'TECHNOLOGY':''.join(tech),'FILTERS':filters,'VIDEO':video,
     'FEATURE_COUNT':feature_count,'SCENARIO_COUNT':len(scenarios),'TECH_COUNT':len(tech),
-    'VERSION':data['version'],'DATE':data['date'],'FONT_LICENSE':e((fontdir/'LICENSE').read_text(encoding='utf-8'))}
+    'VERSION':data['version'],'DATE':data['date']}
 for key,value in values.items():
     template=template.replace('{{'+key+'}}',str(value))
 assert not re.search(r'\{\{[A-Z_]+\}\}',template)

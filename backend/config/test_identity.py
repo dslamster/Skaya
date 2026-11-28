@@ -22,6 +22,18 @@ QUESTIONS = (
 
 
 class CompanyIntentTests(TestCase):
+    def test_model_questions_answer_as_skaya_without_calling_provider(self):
+        for question in ('А какая у тебя модель ии', 'На какой модели ты работаешь?',
+                         'Какая у тебя нейросеть?', 'Какая твоя модель?',
+                         'Расскажи, какая модель ИИ у Скаи'):
+            with self.subTest(question=question), patch('config.providers.complete') as complete:
+                answer = providers.answer(question, [])['text']
+                self.assertIn('Ская', answer)
+                self.assertIn('SkyNet', answer)
+                self.assertNotIn('Claude', answer)
+                complete.assert_not_called()
+        self.assertFalse(dialogue.self_model_question('Какую модель роутера ты рекомендуешь?'))
+
     def test_indirect_affiliation_is_available_without_model_or_catalogue(self):
         with patch('config.providers.complete') as complete:
             for question in QUESTIONS:
@@ -54,6 +66,37 @@ class CompanyIntentTests(TestCase):
 
 @override_settings(SKAYA_CATALOGUE_AUTO_REFRESH=False,SKAYA_ADDRESS_LIVE_ENABLED=False)
 class CompanyStateTests(TestCase):
+    def test_connection_technology_does_not_reset_selection_or_claim_last_mile(self):
+        from . import dialogue
+        questions=('он на ethernet или оптоволокно','мне нужен тариф на оптоволокно')
+        for channel in ('web','mcp'):
+            row=Conversation.objects.create(state={'stage':'needs','housing':'flat','needs':'family',
+                'tariff':{'key':'chosen','name':'Выбранный тариф','price':575}})
+            for index, question in enumerate(questions):
+                before=deepcopy(row.state)
+                with self.subTest(channel=channel,question=question), patch('config.providers.answer') as answer:
+                    result=execute_event(row,'text',{'value':question},index,lambda *_:None,channel=channel)
+                    reply=result['messages'][-1]['text']
+                    self.assertIn('уточнить у специалиста SkyNet',reply)
+                    self.assertNotIn('Хочу правильно вас понять',reply)
+                    row.refresh_from_db()
+                    for key in ('stage','housing','needs','tariff'):
+                        self.assertEqual(row.state.get(key),before.get(key))
+                    answer.assert_not_called()
+        self.assertIsNone(dialogue.connection_technology_reply('Какой Ethernet порт на моём роутере?'))
+
+    def test_model_question_preserves_selection_on_web_and_mcp(self):
+        for channel in ('web', 'mcp'):
+            for stage in ('needs','router','contact','confirm'):
+                row=Conversation.objects.create(state={'stage':stage,'housing':'flat','needs':'family'})
+                before=deepcopy(row.state)
+                with self.subTest(channel=channel,stage=stage), patch('config.providers.answer') as answer:
+                    result=execute_event(row,'text',{'value':'А какая у тебя модель ии'},0,lambda *_:None,channel=channel)
+                    self.assertIn('SkyNet',result['messages'][-1]['text'])
+                    self.assertNotIn('Claude',result['messages'][-1]['text'])
+                    row.refresh_from_db(); self.assertEqual(row.state,before)
+                    answer.assert_not_called()
+
     def test_company_question_preserves_selection_on_every_step_and_channel(self):
         for channel in ('web','mcp'):
             for stage in ('welcome','housing','address','needs','tariff','router','equipment','contact','confirm','done'):

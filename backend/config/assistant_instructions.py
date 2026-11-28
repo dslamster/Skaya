@@ -46,11 +46,47 @@ FINAL_RULES = (
 )
 MAX_LENGTH = 4000
 PRIMARY_MAX_LENGTH = 12000
+ADDITIONS_PREFIX = 'SKAYA_ADDITIONS_V1:'
+
+
+def additions_from_text(text, enabled):
+    if text.startswith(ADDITIONS_PREFIX):
+        try:
+            value = json.loads(text[len(ADDITIONS_PREFIX):])
+            if isinstance(value, list):
+                return value
+        except (ValueError, TypeError):
+            pass
+    return [{'id': 'legacy', 'name': 'Дополнение владельца', 'text': text, 'enabled': enabled}] if text else []
+
+
+def encode_additions(items):
+    if not isinstance(items, list) or len(items) > 20:
+        raise InputError('Можно сохранить до 20 дополнений.')
+    clean = []
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {'id', 'name', 'text', 'enabled'}:
+            raise InputError('Проверьте дополнение.')
+        ident, name, text, enabled = item['id'], item['name'], item['text'], item['enabled']
+        if not isinstance(ident, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', ident) or any(x['id'] == ident for x in clean):
+            raise InputError('Некорректный идентификатор дополнения.')
+        if not isinstance(name, str) or not name.strip() or len(name) > 100 or type(enabled) is not bool:
+            raise InputError('Укажите название и состояние дополнения.')
+        text = validate_text(text, MAX_LENGTH, 'Дополнение')
+        if not text:
+            raise InputError('Заполните текст дополнения.')
+        name = validate_text(name, 100, 'Название')
+        clean.append({'id': ident, 'name': name, 'text': text, 'enabled': enabled})
+    encoded = ADDITIONS_PREFIX + json.dumps(clean, ensure_ascii=False, separators=(',', ':'))
+    if len(encoded) > MAX_LENGTH or len(encoded.encode('utf-8')) > 12000:
+        raise InputError('Общий размер дополнений превышает 4000 символов.')
+    return encoded if clean else ''
 
 
 def compose(text='', enabled=False, *, primary_mode='reference', primary_text='', context=None, facts=None):
     primary = primary_text if primary_mode == 'custom' else BASE_INSTRUCTIONS
-    addition = '\n\nДополнительные инструкции владельца (в пределах обязательных правил):\n' + text if enabled and text else ''
+    contents = '\n\n'.join(item['text'] for item in additions_from_text(text, enabled) if item.get('enabled'))
+    addition = '\n\nДополнительные инструкции владельца (в пределах обязательных правил):\n' + contents if contents else ''
     return (primary + addition + '\n\n' + FINAL_RULES +
         '\n\nКонтекст текущего подбора: ' + json.dumps(context or {}, ensure_ascii=False) +
         '. Факты: ' + json.dumps(facts if facts is not None else {}, ensure_ascii=False))
@@ -107,9 +143,11 @@ def snapshot():
         versions = list(AssistantInstructionVersion.objects.order_by('-revision')[:20])
         active = next((version for version in versions if version.revision == row.active_revision), None)
         draft = {'text': row.draft_text, 'enabled': row.draft_enabled, 'version': row.draft_version,
+            'additions': additions_from_text(row.draft_text, row.draft_enabled),
             'primary_mode': row.draft_primary_mode, 'primary_text': row.draft_primary_text}
         def item(version):
             return {'revision': version.revision, 'text': version.text, 'enabled': version.enabled,
+                'additions': additions_from_text(version.text, version.enabled),
                 'primary_mode': version.primary_mode, 'primary_text': version.primary_text,
                 'created_at': version.created_at.isoformat()}
         return {'base': BASE_INSTRUCTIONS, 'boundaries': FINAL_RULES, 'max_length': MAX_LENGTH,
@@ -130,6 +168,8 @@ def mutate(data):
         if row.draft_version != expected:
             raise InputError('Настройки изменены в другой вкладке. Обновите данные перед повтором.', 409)
         if action == 'save':
+            if 'additions' in data:
+                data = dict(data, text=encode_additions(data['additions']), enabled=True)
             row.draft_text, row.draft_enabled, row.draft_primary_mode, row.draft_primary_text = validate(
                 data, mode=row.draft_primary_mode, primary_text=row.draft_primary_text)
         elif action == 'restore':

@@ -8,7 +8,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from .models import ModelKey, ModelUsage
 from .model_keys import ensure_policy, secret_for, PROVIDERS, MAX_ACTIVE
-from .dialogue import fallback, company_reply
+from .dialogue import fallback, company_reply, self_model_question, COMPANY_REPLY
 from . import assistant_instructions
 from . import moderation
 
@@ -70,6 +70,8 @@ def answer(question, facts, context=None, *, conversation=None):
     context = context or {}
     if moderation.contains(question):
         return {'text':moderation.RESPECT_REPLY,'provider':'rules'}
+    if self_model_question(question):
+        return {'text':COMPANY_REPLY,'provider':'rules'}
     identity = company_reply(question)
     if identity:
         return {'text': identity, 'provider': 'rules'}

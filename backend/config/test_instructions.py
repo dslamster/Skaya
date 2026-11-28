@@ -12,6 +12,28 @@ from .test_skydmin import SETTINGS, ENV, fake_response
 
 @override_settings(**SETTINGS)
 class InstructionsTests(TestCase):
+    def test_multiple_additions_publish_toggle_delete_and_restore(self):
+        self.save('Старое дополнение'); self.publish()
+        self.assertEqual(self.get()['draft']['additions'][0]['text'], 'Старое дополнение')
+        entries = [{'id':'one','name':'Первое','text':'Объясняй просто','enabled':True},
+                   {'id':'two','name':'Второе','text':'Сравнивай варианты','enabled':False}]
+        response = self.post('save', version=self.get()['draft']['version'], text='', enabled=True, additions=entries)
+        self.assertEqual(response.status_code,200,response.content)
+        self.assertIn('Старое дополнение', prompts.effective()[0])
+        self.publish()
+        self.assertIn('Объясняй просто', prompts.effective()[0])
+        self.assertNotIn('Сравнивай варианты', prompts.effective()[0])
+        entries[1]['enabled'] = True
+        entries.pop(0)
+        response = self.post('save', version=self.get()['draft']['version'], text='', enabled=True, additions=entries)
+        self.assertEqual(response.status_code,200,response.content)
+        self.publish()
+        self.assertIn('Сравнивай варианты',prompts.effective()[0])
+        self.assertNotIn('Объясняй просто',prompts.effective()[0])
+        result=self.post('restore', version=self.get()['draft']['version'], revision=1)
+        self.assertEqual(result.json()['draft']['additions'][0]['text'],'Старое дополнение')
+        self.assertIn('Сравнивай варианты',prompts.effective()[0])
+
     def setUp(self):
         self.enterContext(patch.dict('os.environ', ENV))
         self.client = Client(HTTP_HOST='localhost')

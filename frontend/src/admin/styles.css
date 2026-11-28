@@ -211,6 +211,10 @@
 .sky-admin summary {cursor:pointer;line-height:1.7;overflow-wrap:anywhere;}
 .sky-admin summary:focus-visible {outline:2px solid #2e7c16;outline-offset:5px;}
 .sky-admin .adm-prompt-version {padding-top:18px;border-top:1px solid #dce5d6;}
+.sky-admin .adm-addition-row {display:flex;flex-wrap:wrap;gap:12px;padding:16px;border:1px solid #dce5d6;border-radius:14px;}
+.sky-admin .adm-addition-open {flex:1 1 220px;justify-content:flex-start;text-align:left;min-width:0;}
+.sky-admin .adm-addition-open span {display:flex;flex-direction:column;gap:6px;min-width:0;overflow-wrap:anywhere;}
+.sky-admin .adm-addition-open small {font-size:12px;font-weight:400;color:#617367;}
 .sky-admin .adm-prompt-modes {border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:16px;min-width:0;}
 .sky-admin .adm-prompt-modes legend {font-size:14px;font-weight:600;padding:0 0 12px;}
 .sky-admin .adm-prompt-mode {display:flex;flex-direction:row;align-items:flex-start;gap:12px;padding:18px;border:1px solid #dce5d6;border-radius:14px;cursor:pointer;}
