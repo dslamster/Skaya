@@ -4,7 +4,7 @@
 
 Решение команды **«На одной волне»** по задаче **«Маскот для подбора тарифа и проверки роутера»**. Помощница предназначена для физических лиц, которые ещё выбирают подключение.
 
-[Открыть Скаю](https://skynet.dwashaga.ru/) · [Возможности и примеры ситуаций](https://skynet.dwashaga.ru/skaya-public.html)
+[Открыть Скаю](https://skynet.dwashaga.ru/) · [Возможности и примеры ситуаций](https://skynet.dwashaga.ru/skaya-public.html) · [Ролик с озвучкой](https://kinescope.io/xuhBrALBH3Dr2R6uYLbzWk)
 
 ## Что выполнено по ТЗ
 
