@@ -3,12 +3,16 @@ import base64
 import html
 from pathlib import Path
 import re
+import sys
 import qrcode
 
 ROOT=Path(__file__).resolve().parent.parent
 OUT=ROOT/'presentation/qr-codes'
 OUT.mkdir(exist_ok=True)
 ITEMS=[('hosting','Ская на хостинге','https://skynet.dwashaga.ru/','ПЕРЕЙТИ К СКАЕ'),('guide','Памятка по Скае','https://skynet.dwashaga.ru/skaya-public.html','ОТКРЫТЬ ПАМЯТКУ')]
+ITEMS.append(('video','Видео о Скае','https://kinescope.io/xuhBrALBH3Dr2R6uYLbzWk','СМОТРЕТЬ ВИДЕО'))
+if len(sys.argv)>1:
+    ITEMS=[item for item in ITEMS if item[0] in sys.argv[1:]]
 mascot=(ROOT/'frontend/src/Mascot.jsx').read_text(encoding='utf-8')
 mascot=mascot[mascot.index('<svg'):mascot.index('</svg>')+6]
 mascot=re.sub(r'^<svg[^>]+>','<svg viewBox="0 0 180 190" fill="none">',mascot)

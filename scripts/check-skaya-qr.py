@@ -1,12 +1,16 @@
 """Decode the exported, branded PNGs, including the central mascot."""
 from pathlib import Path
 import json
+import sys
 from PIL import Image
 import zxingcpp
 from urllib.request import Request,urlopen
 
 root=Path(__file__).resolve().parent.parent
 items=[('hosting','https://skynet.dwashaga.ru/'),('guide','https://skynet.dwashaga.ru/skaya-public.html')]
+items.append(('video','https://kinescope.io/xuhBrALBH3Dr2R6uYLbzWk'))
+if len(sys.argv)>1:
+    items=[item for item in items if item[0] in sys.argv[1:]]
 report=[]
 for name,url in items:
     picture=Image.open(root/f'presentation/qr-codes/skaya-qr-{name}.png').convert('RGB')
