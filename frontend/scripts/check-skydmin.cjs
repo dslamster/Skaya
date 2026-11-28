@@ -150,6 +150,12 @@ function mailCode() {
     await page.getByRole('dialog').waitFor({state:'detached'});
     for(const width of [390,320]) {
       await page.setViewportSize({width,height:844});
+      const nav=page.getByRole('navigation',{name:'Разделы управления'});
+      const box=await nav.boundingBox();
+      assert.ok(box && Math.abs(box.x)<1 && Math.abs(box.width-width)<1 && Math.abs(box.y+box.height-844)<1,'Mobile nav spans bottom edge');
+      assert.equal(await nav.getByRole('button').count(),6);
+      for(const button of await nav.getByRole('button').all()) {const rect=await button.boundingBox();assert.ok(rect.width>=44 && rect.height>=44,'Touch target at least 44px');}
+      await page.screenshot({path:path.join(out,`bottom-nav-${width}.png`)});
       await page.screenshot({path:path.join(out,`conversations-${width}.png`),fullPage:true});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No page overflow');
       await page.locator('.adm-conversation-row').first().click();
