@@ -54,6 +54,16 @@ const out=path.join(root,'local-data/ui-check/defense-guide');fs.mkdirSync(out,{
     await page.locator('.tech-item:visible').scrollIntoViewIfNeeded();
     await page.screenshot({path:path.join(out,'technology-1440.png')});
     await page.getByRole('button',{name:'Сбросить',exact:true}).click();
+    // Capture the expanded release-review explanation for visual inspection.
+    await page.getByRole('searchbox').fill('AI-разработке');
+    const releaseReview=page.locator('.tech-item:visible');
+    await releaseReview.evaluate(node=>node.open=true);
+    for(const width of [1440,390,320]){
+      await page.setViewportSize({width,height:width===1440?1080:844});
+      await releaseReview.screenshot({path:path.join(out,`quality-cycle-${width}.png`)});
+    }
+    await page.setViewportSize({width:1440,height:1080});
+    await page.getByRole('button',{name:'Сбросить',exact:true}).click();
     // Printing includes every panel; restore user expansion state afterwards.
     const openBefore=await page.locator('details[open]').count();
     await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
