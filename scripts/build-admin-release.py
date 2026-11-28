@@ -6,6 +6,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from dotenv import dotenv_values
 
 root = Path(__file__).resolve().parent.parent
+revision = '-r2'  # Keep the original 029 archive as a reproducible regression fixture.
 entries = {}
 for directory, target in [('backend','backend'),('frontend/dist','public')]:
     for source in sorted((root/directory).rglob('*')):
@@ -21,6 +22,9 @@ for source,target in [
     ('scripts/configure-admin-key.py','scripts/configure-admin-key.py'),
 ]:
     entries[target]=(root/source).read_bytes()
+if revision:
+    entries['SQL-029-REPAIR.md']=(root/'deployment/SQL-029-REPAIR.md').read_bytes()
+    entries['SQL-029-CHECKS.md']=(root/'docs/build-029-r2-checks.md').read_bytes()
 assert 'public/index.html' in entries and 'public/skydmin/index.html' in entries
 assert 'backend/config/migrations/0006_skydmin.py' in entries
 for private in [root/'local-data/skaya-local.env',root/'local-data/skydmin-review.env']:
@@ -30,7 +34,7 @@ for private in [root/'local-data/skaya-local.env',root/'local-data/skydmin-revie
                 assert not any(value.encode() in data for data in entries.values()), 'A private value entered the archive'
 manifest={name:hashlib.sha256(data).hexdigest() for name,data in sorted(entries.items())}
 entries['MANIFEST.json']=json.dumps(manifest,indent=2).encode()
-archive=root/'releases/skaya-build-029.zip'
+archive=root/f'releases/skaya-build-029{revision}.zip'
 with ZipFile(archive,'w',ZIP_DEFLATED) as bundle:
     for name,data in sorted(entries.items()):
         bundle.writestr(name,data)
@@ -40,6 +44,6 @@ with ZipFile(archive) as bundle:
     for name,checksum in manifest.items():
         assert hashlib.sha256(bundle.read(name)).hexdigest()==checksum
     assert not any(name.startswith(('local-data/','frontend/node_modules/')) or '/.env' in name for name in bundle.namelist())
-(root/'releases/BUILD-029.md').write_bytes(entries['BUILD-029.md'])
-(root/'releases/skaya-build-029.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest()+'  '+archive.name+'\n',encoding='ascii')
+(root/f'releases/BUILD-029{revision}.md').write_bytes(entries['BUILD-029.md'])
+(root/f'releases/skaya-build-029{revision}.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest()+'  '+archive.name+'\n',encoding='ascii')
 print('PASS:',archive.name,archive.stat().st_size,'bytes;',len(entries),'files; manifest and private-value checks passed')

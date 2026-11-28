@@ -9,6 +9,7 @@ import re
 import sys
 import MySQLdb
 import sqlparse
+from admin_sql_compat import compatibility_sql
 
 ROOT = Path(__file__).resolve().parent.parent
 os.environ.update(DJANGO_SETTINGS_MODULE='config.settings', DJANGO_DEBUG='1', SKAYA_ENV_FILE='',
@@ -23,7 +24,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.db.migrations.loader import MigrationLoader
 
-# MariaDB 10.11 normally uses native UUID. Production MySQL uses char(32).
+# Use a portable initial DDL; compatibility SQL then reads the existing ID definition.
 connection.features.has_native_uuid_field = False
 connection.data_types['UUIDField'] = 'char(32)'
 loader = MigrationLoader(connection)
@@ -42,6 +43,12 @@ result = ['-- Build 029: schema only, after 021 / config 0005.',
     '-- SELECT YOUR DATABASE IN phpMyAdmin BEFORE IMPORT. No account, key or visitor data.',
     '-- Equivalent to config migration 0006_skydmin; do not run both paths.',
     'SET NAMES utf8mb4;']
+constraints = []
+for statement in ddl:
+    match = re.match(r'ALTER TABLE `([^`]+)` ADD CONSTRAINT `([^`]+)`', statement)
+    if match:
+        constraints.append(match.groups())
+aligned = False
 for index, sql in enumerate(ddl):
     if sql.startswith('--'):
         continue
@@ -50,6 +57,9 @@ for index, sql in enumerate(ddl):
     elif sql.startswith('ALTER TABLE `config_conversation` ADD COLUMN'):
         result.extend(conditional(sql,"SELECT COUNT(*)=0 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='config_conversation' AND COLUMN_NAME='last_activity_at'",index))
     elif sql.startswith('CREATE INDEX '):
+        if not aligned:
+            result.extend(compatibility_sql(constraints))
+            aligned = True
         match = re.match(r'CREATE INDEX `([^`]+)` ON `([^`]+)`',sql)
         assert match, sql
         name, table = match.groups()
@@ -67,7 +77,8 @@ assert not re.search(r'\b(id|conversation_id|key_id|request_id)`?\s+uuid\b',patc
 assert 'char(32)' in patch and 'INSERT INTO config_' not in patch
 destination = ROOT / 'releases/029-skydmin.sql'
 destination.write_text(patch, encoding='utf-8')
-print('Generated', destination.name, len(patch.encode('utf-8')), 'bytes; char(32) UUIDs; schema only')
+(ROOT / 'releases/029-skydmin-fixed.sql').write_text(patch, encoding='utf-8')
+print('Generated', destination.name, len(patch.encode('utf-8')), 'bytes; adaptive UUID types; schema only')
 
 if '--check-local' in sys.argv:
     executor = MigrationExecutor(connection)
