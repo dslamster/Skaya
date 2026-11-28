@@ -18,6 +18,7 @@ from . import skydmin_auth as auth, model_keys, conversation_analysis as analysi
 from .models import (Conversation, ConversationAnalysis, ModelKey, ModelUsage, SkayaPolicy,
     SkydminAccount, SkydminAudit, McpAccess)
 from .workflow import InputError
+from . import assistant_instructions
 
 
 def endpoint(methods=('GET',), protected=True):
@@ -49,6 +50,13 @@ def payload(request):
     if not isinstance(data, dict):
         raise InputError('Некорректный запрос.')
     return data
+
+
+@endpoint(('GET', 'POST'))
+def instructions(request):
+    if request.method == 'POST':
+        assistant_instructions.mutate(payload(request))
+    return JsonResponse(assistant_instructions.snapshot())
 
 
 def period(request):
@@ -153,7 +161,7 @@ def billing(request):
         calls=Count('id'), input_tokens=Sum('input_tokens'), output_tokens=Sum('output_tokens'), cost=Sum('cost')).order_by('key_label'))
     totals = list(query.values('currency').annotate(unknown_cost=Count('id', filter=Q(cost=None)), cost=Sum('cost'), calls=Count('id')).order_by('currency'))
     rows, pagination = page_of(query.order_by('-created_at'), request)
-    items = [{field: getattr(row, field) for field in ('id', 'created_at', 'key_label', 'provider', 'model', 'purpose', 'status', 'input_tokens', 'output_tokens', 'cost', 'currency', 'latency_ms', 'error_code')} for row in rows]
+    items = [{field: getattr(row, field) for field in ('id', 'created_at', 'key_label', 'provider', 'model', 'purpose', 'instructions_revision', 'status', 'input_tokens', 'output_tokens', 'cost', 'currency', 'latency_ms', 'error_code')} for row in rows]
     return JsonResponse({'totals': totals, 'groups': groups, 'items': items, **pagination,
         'first_record': ModelUsage.objects.order_by('created_at').values_list('created_at', flat=True).first()})
 

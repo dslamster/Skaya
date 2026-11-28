@@ -130,6 +130,7 @@ class ModelUsage(models.Model):
     model = models.CharField(max_length=160)
     conversation = models.ForeignKey(Conversation, null=True, on_delete=models.SET_NULL)
     purpose = models.CharField(max_length=16, default='dialogue')
+    instructions_revision = models.PositiveIntegerField(null=True)
     status = models.CharField(max_length=20, default='pending')
     input_tokens = models.PositiveIntegerField(null=True)
     output_tokens = models.PositiveIntegerField(null=True)
@@ -196,3 +197,18 @@ class SkydminAudit(models.Model):
     target = models.CharField(max_length=100, blank=True)
     details = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class AssistantPromptSettings(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    draft_text = models.TextField(blank=True)
+    draft_enabled = models.BooleanField(default=True)
+    draft_version = models.PositiveIntegerField(default=0)
+    active_revision = models.PositiveIntegerField(default=0)
+
+
+class AssistantInstructionVersion(models.Model):
+    revision = models.PositiveIntegerField(unique=True)
+    text = models.TextField(blank=True)
+    enabled = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)

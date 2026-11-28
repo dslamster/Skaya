@@ -1,13 +1,15 @@
 """Safe full file update for 011–020; no database changes or visitor records."""
 import hashlib
+import ast
 import json
 import sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
+from dotenv import dotenv_values
 
 root = Path(__file__).resolve().parent.parent
 build = sys.argv[1] if len(sys.argv) > 1 else '011'
-assert build in ('011', '012', '013', '014', '015', '016', '017', '018', '019', '020', '022', '023', '025', '026', '027', '028', '030'), 'Unsupported release'
+assert build in ('011', '012', '013', '014', '015', '016', '017', '018', '019', '020', '022', '023', '025', '026', '027', '028', '030', '031'), 'Unsupported release'
 entries = {}
 for directory, target in [('backend', 'backend'), ('frontend/dist', 'public')]:
     for source in sorted((root / directory).rglob('*')):
@@ -19,12 +21,23 @@ for directory, target in [('backend', 'backend'), ('frontend/dist', 'public')]:
 assert 'public/index.html' in entries and 'backend/config/dialogue.py' in entries
 entries[f'BUILD-{build}.md'] = (root / f'deployment/BUILD-{build}.md').read_bytes()
 entries['CHECKS.md'] = (root / f'docs/build-{build}-checks.md').read_bytes()
-if build in ('022', '023', '025', '026', '027', '028', '030'):
+if build in ('022', '023', '025', '026', '027', '028', '030', '031'):
     entries['docs/mcp.md'] = (root / 'docs/mcp.md').read_bytes()
-if build=='030':
+if build in ('030', '031'):
     entries['docs/skydmin.md']=(root/'docs/skydmin.md').read_bytes()
     entries['scripts/configure-admin-key.py']=(root/'scripts/configure-admin-key.py').read_bytes()
 entries['env.example'] = (root / '.env.example').read_bytes()
+if build=='031':
+    entries['sql/031-instructions.sql']=(root/'releases/031-instructions.sql').read_bytes()
+    assert 'public/skydmin/index.html' in entries and 'backend/config/migrations/0007_assistant_instructions.py' in entries
+    tree=ast.parse(entries['backend/config/assistant_instructions.py'].decode('utf-8'))
+    base=next(ast.literal_eval(node.value) for node in tree.body if isinstance(node,ast.Assign) and any(isinstance(target,ast.Name) and target.id=='BASE_INSTRUCTIONS' for target in node.targets))
+    assert not any(base[:100].encode('utf-8') in data for name,data in entries.items() if name.startswith('public/')), 'Base prompt entered public files'
+for private in [root/'local-data/skaya-local.env',root/'local-data/skydmin-review.env']:
+    if private.exists():
+        for name,value in dotenv_values(private).items():
+            if value and len(value)>=16 and ('KEY' in name or 'PASSWORD' in name):
+                assert not any(value.encode() in data for data in entries.values()), 'A private value entered the archive'
 manifest = {name: hashlib.sha256(data).hexdigest() for name, data in sorted(entries.items())}
 entries['MANIFEST.json'] = json.dumps(manifest, indent=2).encode()
 archive = root / f'releases/skaya-build-{build}.zip'
@@ -38,4 +51,4 @@ with ZipFile(archive) as bundle:
         assert hashlib.sha256(bundle.read(name)).hexdigest() == checksum
 (root / f'releases/BUILD-{build}.md').write_bytes(entries[f'BUILD-{build}.md'])
 (root / f'releases/skaya-build-{build}.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  ' + archive.name + '\n', encoding='ascii')
-print('PASS:', archive.name, archive.stat().st_size, 'bytes; manifest verified; no SQL changes')
+print('PASS:', archive.name, archive.stat().st_size, 'bytes; manifest and private-value checks verified;', 'SQL 031 included' if build=='031' else 'no SQL changes')

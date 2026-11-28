@@ -21,7 +21,7 @@ QUESTIONS = (
 )
 
 
-class CompanyIntentTests(SimpleTestCase):
+class CompanyIntentTests(TestCase):
     def test_indirect_affiliation_is_available_without_model_or_catalogue(self):
         with patch('config.providers.complete') as complete:
             for question in QUESTIONS:

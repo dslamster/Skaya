@@ -55,6 +55,46 @@ function mailCode() {
     await card.getByRole('button',{name:'Удалить',exact:true}).click();
     await page.getByRole('dialog').getByRole('button',{name:'Удалить ключ',exact:true}).click();
     await page.getByRole('heading',{name:'Проверка UI',exact:true}).waitFor({state:'detached'});
+    await page.getByRole('button',{name:'Инструкции Скаи',exact:true}).click();
+    const instructions=page.getByLabel('Дополнительные инструкции',{exact:true});
+    await instructions.waitFor().catch(async error=>{fs.writeFileSync(path.join(out,'instructions-failure.html'),await page.content());await page.screenshot({path:path.join(out,'instructions-failure.png'),fullPage:true});throw error;});
+    const draft='Объясняй технические термины простыми словами.\nУточняй, что важно семье: работа, игры или фильмы. Проверка '+Date.now();
+    await instructions.fill(draft);
+    assert.ok(await page.getByRole('button',{name:'Опубликовать',exact:true}).isDisabled());
+    await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
+    await page.getByText('Черновик сохранён.',{exact:false}).waitFor();
+    await page.getByRole('button',{name:'Опубликовать',exact:true}).click();
+    await page.getByRole('dialog').getByRole('button',{name:'Подтвердить публикацию'}).click();
+    await page.getByText('Версия опубликована.',{exact:false}).waitFor();
+    await page.getByRole('dialog').waitFor({state:'detached'});
+    const published=await page.evaluate(async()=>{const response=await fetch('/api/skydmin/instructions/');return response.json();});
+    assert.equal(published.active.text,draft);
+    for(const width of [1440,390,320]) {
+      await page.setViewportSize({width,height:width===1440?1000:844});
+      await page.getByText('Посмотреть базовый системный промпт',{exact:true}).click();
+      await page.screenshot({path:path.join(out,`instructions-${width}.png`),fullPage:true});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Instructions have no page overflow');
+      const metrics=await instructions.evaluate(element=>{const r=element.getBoundingClientRect(),after=element.nextElementSibling.getBoundingClientRect();return {gap:after.top-r.bottom,outline:getComputedStyle(element).outlineStyle};}).catch(async error=>{fs.writeFileSync(path.join(out,'instructions-failure.html'),await page.content());await page.screenshot({path:path.join(out,'instructions-failure.png'),fullPage:true});throw error;});
+      assert.ok(metrics.gap>=7,'Textarea and hint have at least 8px spacing');
+      await instructions.focus();
+      assert.equal(await instructions.evaluate(element=>getComputedStyle(element).outlineStyle),'solid');
+      await page.getByText('Посмотреть базовый системный промпт',{exact:true}).click();
+    }
+    await page.setViewportSize({width:1440,height:1000});
+    await page.getByLabel('Использовать дополнение после публикации',{exact:true}).uncheck();
+    await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
+    await page.getByText('Черновик сохранён.',{exact:false}).waitFor();
+    await page.getByRole('button',{name:'Опубликовать',exact:true}).click();
+    await page.getByRole('dialog').getByRole('button',{name:'Подтвердить публикацию'}).click();
+    await page.getByText('Версия опубликована.',{exact:false}).waitFor();
+    await page.locator('.adm-prompt-version').nth(1).locator('summary').click();
+    await page.locator('.adm-prompt-version').nth(1).getByRole('button',{name:'Вернуть в черновик'}).click();
+    await page.getByText('Версия возвращена в черновик.',{exact:false}).waitFor();
+    assert.ok(await page.getByLabel('Использовать дополнение после публикации',{exact:true}).isChecked());
+    assert.equal(await instructions.inputValue(),draft);
+    await page.getByRole('button',{name:'Опубликовать',exact:true}).click();
+    await page.getByRole('dialog').getByRole('button',{name:'Подтвердить публикацию'}).click();
+    await page.getByText('Версия опубликована.',{exact:false}).waitFor();
     await page.getByRole('button',{name:'Расходы',exact:true}).click();
     await page.getByRole('heading',{name:'Журнал вызовов'}).waitFor();
     await page.screenshot({path:path.join(out,'billing-wide.png'),fullPage:true});
@@ -100,6 +140,6 @@ function mailCode() {
       assert.ok((await chat.locator('body').innerText()).includes('Ская'));
     });
     assert.deepEqual(errors,[]);
-    console.log('PASS: real email OTP/local sink, password setup/login, encrypted key CRUD/order, billing, cached AI summary, filters, MCP, audit; 1440/390/320; public entry smoke');
+    console.log('PASS: real email OTP/local sink, password setup/login, encrypted key CRUD/order, prompt draft/publish/disable/restore, preview, spacing/focus, billing, cached AI summary, filters, MCP, audit; 1440/390/320; public entry smoke');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

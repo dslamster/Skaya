@@ -30,6 +30,7 @@ urlpatterns += [
     path('api/skydmin/keys/order/', skydmin_api.key_order),
     path('api/skydmin/keys/<uuid:key_id>/', skydmin_api.key_detail),
     path('api/skydmin/billing/', skydmin_api.billing),
+    path('api/skydmin/instructions/', skydmin_api.instructions),
     path('api/skydmin/conversations/', skydmin_api.conversations),
     path('api/skydmin/conversations/<uuid:conversation_id>/', skydmin_api.conversation_detail),
     path('api/skydmin/conversations/<uuid:conversation_id>/summary/', skydmin_api.conversation_summary),

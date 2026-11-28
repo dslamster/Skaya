@@ -8,7 +8,7 @@
 .sky-admin button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:10px 16px; border:1px solid var(--adm-line); border-radius:12px; color:var(--adm-ink); background:white; transition:background 150ms,border-color 150ms,box-shadow 150ms; }
 .sky-admin button:hover:not(:disabled) { border-color:#a1bf90; background:#f0f7eb; }
 .sky-admin button:disabled { opacity:.45; cursor:default; }
-.sky-admin button:focus-visible,.sky-admin a:focus-visible,.sky-admin input:focus-visible,.sky-admin select:focus-visible { outline:3px solid #337a20; outline-offset:3px; }
+.sky-admin button:focus-visible,.sky-admin a:focus-visible,.sky-admin input:focus-visible,.sky-admin select:focus-visible,.sky-admin textarea:focus-visible { outline:3px solid #337a20; outline-offset:3px; }
 .sky-admin button.adm-primary { background:var(--adm-green); border-color:var(--adm-green); font-weight:750; color:#18351d; }
 .sky-admin button.adm-primary:hover:not(:disabled) { background:#6bc635; }
 .sky-admin button.adm-danger { color:#a22926; }
@@ -198,3 +198,15 @@
 @media (prefers-reduced-motion:reduce) {
   .sky-admin *, .sky-admin *::before,.sky-admin *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
 }
+.sky-admin textarea {width:100%;min-width:0;padding:14px 16px;border:1px solid var(--adm-border,#dce5d6);border-radius:14px;background:#fff;color:#294133;line-height:1.65;resize:vertical;min-height:180px;}
+.sky-admin .adm-instructions-summary {display:flex;align-items:flex-start;gap:24px;justify-content:space-between;}
+.sky-admin .adm-instructions-summary h2 {margin-top:16px;}
+.sky-admin .adm-instructions-actions {display:flex;flex-wrap:wrap;gap:16px;}
+.sky-admin .adm-instruction-field {display:flex;flex-direction:column;gap:8px;}
+.sky-admin textarea {font-weight:400;}
+.sky-admin .adm-prompt-text {font-family:inherit;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;padding:18px;margin:18px 0;background:#f4f8ef;border:1px solid #dce5d6;border-radius:14px;max-height:420px;overflow-y:auto;}
+.sky-admin details {min-width:0;}
+.sky-admin summary {cursor:pointer;line-height:1.7;overflow-wrap:anywhere;}
+.sky-admin summary:focus-visible {outline:2px solid #2e7c16;outline-offset:5px;}
+.sky-admin .adm-prompt-version {padding-top:18px;border-top:1px solid #dce5d6;}
+@media(max-width:600px){.sky-admin .adm-instructions-summary {flex-direction:column;}.sky-admin .adm-instructions-actions {flex-direction:column;align-items:stretch;}}
