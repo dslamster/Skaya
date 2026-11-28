@@ -64,7 +64,7 @@ template=(ROOT/'presentation/skaya-guide.template.html').read_text(encoding='utf
 values={'FONTS':fonts,'LOGO':logo,'FAVICON':favicon,'MASCOT':mascot,'FEATURES':''.join(features),
     'FAQ':faq,'SCENARIOS':''.join(scenarios),'TECHNOLOGY':''.join(tech),'FILTERS':filters,'VIDEO':video,
     'FEATURE_COUNT':feature_count,'SCENARIO_COUNT':len(scenarios),'TECH_COUNT':len(tech),
-    'VERSION':data['version'],'DATE':data['date']}
+    'VERSION':data['version'],'DATE':data['date'],'BOOKENDS_NOTE':e(data.get('bookends_note',''))}
 for key,value in values.items():
     template=template.replace('{{'+key+'}}',str(value))
 assert not re.search(r'\{\{[A-Z_]+\}\}',template)
