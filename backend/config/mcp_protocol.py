@@ -10,7 +10,7 @@ from django.db import DatabaseError, connections
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.cache import never_cache
-from . import mcp_config, mcp_tools
+from . import mcp_config, mcp_tools, moderation
 from .mcp_access import authenticate, consume, active
 from .workflow import InputError
 from .mcp_presentation import CLIENT_INSTRUCTIONS, START_MESSAGE, reply
@@ -27,7 +27,7 @@ def make_server(access_id):
     def run(fn, *args):
         try:
             active(access_id)
-            result = fn(access_id, *args)
+            result = moderation.display(fn(access_id, *args))
             text = reply(result)
             return CallToolResult(content=[TextContent(type='text', text=text)], structured_content=result) if text else result
         except InputError as error:

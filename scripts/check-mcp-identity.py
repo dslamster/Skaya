@@ -44,11 +44,19 @@ async def check():
                     bundle=result.structured_content
                     assert bundle['state']['stage']=='router'
                     assert bundle['assistant']['company']=='SkyNet'
+                result=await client.call_tool('skaya_message',{'text':'Блядь, объясни тариф и MCP','revision':bundle['revision']})
+                assert not result.is_error
+                bundle=result.structured_content
+                assert bundle['messages'][-2]['text']=='Б***ь, объясни тариф и MCP'
+                assert any('уважительном тоне' in item.text for item in result.content)
+                assert all('Блядь' not in item.text for item in result.content)
+                assert bundle['state']['stage']=='router'
+                assert 'без грубых выражений' in bundle['messages'][-1]['text']
 
 try:
     asyncio.run(check())
     row.refresh_from_db()
     assert row.state==before
-    print('PASS: official MCP SDK/real HTTP, initialize 1.2.0, company metadata, 3 indirect questions mid-conversation; selection preserved; no model, email or application needed')
+    print('PASS: official MCP SDK/real HTTP, company identity and respectful tone, masked history, selection preserved; no model, email or application needed')
 finally:
     McpAccess.objects.filter(pk=access.id).update(enabled=False)

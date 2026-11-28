@@ -10,6 +10,7 @@ from .models import ModelKey, ModelUsage
 from .model_keys import ensure_policy, secret_for, PROVIDERS, MAX_ACTIVE
 from .dialogue import fallback, company_reply
 from . import assistant_instructions
+from . import moderation
 
 
 def complete(messages, *, conversation=None, purpose='dialogue', max_tokens=450, instructions_revision=None):
@@ -44,8 +45,11 @@ def complete(messages, *, conversation=None, purpose='dialogue', max_tokens=450,
             choice = data['choices'][0]
             candidate = choice['message'].get('content')
             if choice.get('finish_reason') == 'stop' and isinstance(candidate, str) and candidate.strip():
-                text = candidate.strip().replace(secret, '[ключ скрыт]')[:6000]
-                status = 'success'
+                if moderation.contains(candidate):
+                    status, error_code = 'invalid_response', 'inappropriate_language'
+                else:
+                    text = candidate.strip().replace(secret, '[ключ скрыт]')[:6000]
+                    status = 'success'
             else:
                 status, error_code = 'invalid_response', 'incomplete_text'
         except HTTPError as error:
@@ -64,6 +68,8 @@ def complete(messages, *, conversation=None, purpose='dialogue', max_tokens=450,
 
 def answer(question, facts, context=None, *, conversation=None):
     context = context or {}
+    if moderation.contains(question):
+        return {'text':moderation.RESPECT_REPLY,'provider':'rules'}
     identity = company_reply(question)
     if identity:
         return {'text': identity, 'provider': 'rules'}
@@ -74,4 +80,6 @@ def answer(question, facts, context=None, *, conversation=None):
     result = complete([{'role': 'system', 'content': instructions}, {'role': 'user', 'content': question}], conversation=conversation, instructions_revision=revision)
     if not result['text']:
         result['text'] = fallback(question, facts, context)
+    if moderation.contains(result['text']):
+        result = {'text':moderation.SAFE_REPLY, 'provider':'rules'}
     return result

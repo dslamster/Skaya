@@ -19,6 +19,7 @@ from .models import (Conversation, ConversationAnalysis, ModelKey, ModelUsage, S
     SkydminAccount, SkydminAudit, McpAccess)
 from .workflow import InputError
 from . import assistant_instructions
+from . import moderation
 
 
 def endpoint(methods=('GET',), protected=True):
@@ -43,8 +44,8 @@ def endpoint(methods=('GET',), protected=True):
     return decorate
 
 
-def payload(request):
-    if request.content_type != 'application/json' or len(request.body) > 14000:
+def payload(request, max_bytes=14000):
+    if request.content_type != 'application/json' or len(request.body) > max_bytes:
         raise InputError('Ожидается небольшой JSON-запрос.')
     data = json.loads(request.body)
     if not isinstance(data, dict):
@@ -55,7 +56,7 @@ def payload(request):
 @endpoint(('GET', 'POST'))
 def instructions(request):
     if request.method == 'POST':
-        assistant_instructions.mutate(payload(request))
+        assistant_instructions.mutate(payload(request, max_bytes=64000))
     return JsonResponse(assistant_instructions.snapshot())
 
 
@@ -212,11 +213,11 @@ def conversation_detail(request, conversation_id):
     if not row:
         raise InputError('Разговор не найден.', 404)
     stored = ConversationAnalysis.objects.filter(conversation=row, revision=row.revision).first()
-    messages = [{'role': item.get('role'), 'text': analysis.redact(item.get('text', '')), 'at': item.get('at')} for item in row.messages]
+    messages = [{'role': item.get('role'), 'text': analysis.redact(moderation.message(item)['text']), 'at': item.get('at')} for item in row.messages]
     events = list(row.conversationevent_set.order_by('-created_at').values('action', 'channel', 'outcome', 'created_at')[:30])
     return JsonResponse({**conversation_item(row), 'messages': messages, 'events': events,
-        'analysis': {'status': stored.status, 'source': stored.source, 'data': stored.data, 'created_at': stored.created_at} if stored else None,
-        'baseline': analysis.baseline(row)})
+        'analysis': {'status': stored.status, 'source': stored.source, 'data': moderation.display(stored.data), 'created_at': stored.created_at} if stored else None,
+        'baseline': moderation.display(analysis.baseline(row))})
 
 
 @endpoint(('POST',))
@@ -229,7 +230,7 @@ def conversation_summary(request, conversation_id):
     if not row:
         raise InputError('Разговор не найден.', 404)
     summary = analysis.analyse(row, data.get('revision'), data.get('refresh', False))
-    return JsonResponse({'status': summary.status, 'source': summary.source, 'data': summary.data, 'created_at': summary.created_at})
+    return JsonResponse({'status': summary.status, 'source': summary.source, 'data': moderation.display(summary.data), 'created_at': summary.created_at})
 
 
 @endpoint(('GET', 'POST'))

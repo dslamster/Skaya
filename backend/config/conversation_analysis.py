@@ -4,7 +4,7 @@ import re
 from django.db import transaction
 from django.utils import timezone
 from .models import Application, ConversationAnalysis
-from . import providers
+from . import providers, moderation
 from .workflow import InputError
 
 
@@ -13,7 +13,7 @@ def redact(text):
     text = re.sub(r'(?i)Bearer\s+\S+', '[ключ скрыт]', text)
     text = re.sub(r'(?i)(?:sk-|api[_-]?key\s*[:=]\s*)[A-Za-z0-9_./+-]{8,}', '[ключ скрыт]', text)
     text = re.sub(r'(?<!\d)\d{6}(?!\d)', '[код скрыт]', text)
-    return text
+    return moderation.mask(text)
 
 
 def facts(conversation):

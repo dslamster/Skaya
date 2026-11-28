@@ -203,6 +203,8 @@ class AssistantPromptSettings(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1)
     draft_text = models.TextField(blank=True)
     draft_enabled = models.BooleanField(default=True)
+    draft_primary_mode = models.CharField(max_length=10, default='reference')
+    draft_primary_text = models.TextField(blank=True)
     draft_version = models.PositiveIntegerField(default=0)
     active_revision = models.PositiveIntegerField(default=0)
 
@@ -211,4 +213,6 @@ class AssistantInstructionVersion(models.Model):
     revision = models.PositiveIntegerField(unique=True)
     text = models.TextField(blank=True)
     enabled = models.BooleanField(default=True)
+    primary_mode = models.CharField(max_length=10, default='reference')
+    primary_text = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

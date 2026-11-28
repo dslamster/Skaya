@@ -2,7 +2,7 @@
 import re
 from django.db import transaction
 from django.utils import timezone
-from . import providers, addresses, dialogue
+from . import providers, addresses, dialogue, moderation
 from .catalogue_sync import ensure_catalogue, read_catalogue
 from .models import Conversation, ConversationEvent
 from .workflow import InputError, apply, public_state, say
@@ -34,6 +34,9 @@ def _execute_event(conversation, action, data, revision, rate, guard, channel):
     ensure_catalogue()
     if revision != conversation.revision:
         raise InputError('Диалог изменился. Прочитайте текущее состояние и повторите действие.', 409)
+    # Form values must not be silently rewritten: reject the input instead.
+    if action != 'text' and moderation.contains(data.get('value')):
+        raise InputError(moderation.RESPECT_REPLY)
     generated = None
     if action == 'request-code' and data.get('channel') == 'email':
         rate('mail', 15)
@@ -46,7 +49,10 @@ def _execute_event(conversation, action, data, revision, rate, guard, channel):
         if not isinstance(text, str) or not text.strip() or len(text) > 2000:
             raise InputError('Напишите вопрос до 2000 символов.')
         social = dialogue.social_reply(text, conversation.state)
-        if re.search(r'\bMCP\b', text, re.I):
+        if moderation.contains(text):
+            data = {**data, 'value': moderation.mask(text)}
+            generated = {'text': moderation.RESPECT_REPLY, 'provider':'rules', 'moderated':True}
+        elif re.search(r'\bMCP\b', text, re.I):
             generated = {'text': 'Конечно! Пришлю адрес MCP-сервера и личный ключ на вашу почту. С ним ваш ИИ-агент сможет продолжить этот диалог со Скаей.', 'provider': 'rules', 'form': 'mcp'}
         elif social:
             generated = {'text': social, 'provider': 'rules'}
@@ -75,10 +81,10 @@ def _execute_event(conversation, action, data, revision, rate, guard, channel):
         previous_length = len(current.messages)
         stage_before = current.state.get('stage', 'welcome')
         if generated:
-            topic = dialogue.topic_for(data['value'])
+            topic = None if generated.get('moderated') else dialogue.topic_for(data['value'])
             if topic:
                 current.state['_discussion_topic'] = topic
-            current.messages.append({'role': 'user', 'text': data['value'].strip()})
+            current.messages.append({'role': 'user', 'text': moderation.mask(data['value'].strip())})
             say(current, generated['text'], provider=generated['provider'], catalogue_revision=generated.get('catalogue_revision'), conversational=True)
             if generated.get('form'):
                 current.messages[-1]['form'] = generated['form']

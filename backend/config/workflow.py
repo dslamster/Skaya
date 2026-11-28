@@ -17,7 +17,7 @@ from .catalogue import CONSENT_URL, SNAPSHOT_DATE, normalize_address
 from .models import Application, CatalogueEntry, MailDelivery
 from . import mailing, mcp_config
 from .catalogue_sync import info as catalogue_info
-from . import addresses
+from . import addresses, moderation
 
 
 class InputError(Exception):
@@ -26,7 +26,7 @@ class InputError(Exception):
 
 
 def say(conversation, text, **extra):
-    conversation.messages.append({'role': 'assistant', 'text': text, **extra})
+    conversation.messages.append(moderation.message({'role': 'assistant', 'text': text, **extra}))
 
 
 def available(state):
@@ -61,7 +61,7 @@ def public_state(conversation):
     channel = state.get('contact_channel', 'phone')
     state['verified'] = bool(conversation.state.get('_verified_' + channel))
     state['retry_after'] = max(0, int(conversation.state.get('_sent_at', 0) + 60 - time.time()))
-    return {'state': state, 'messages': messages, 'revision': conversation.revision,
+    return {'state': moderation.display(state), 'messages': [moderation.message(item) for item in messages], 'revision': conversation.revision,
             'addresses': [],
             'consent_url': CONSENT_URL, 'snapshot_date': SNAPSHOT_DATE, 'sms_mode': 'demo',
             'email_available': mailing.enabled(), 'manager_mail_available': bool(settings.SKAYA_MANAGER_EMAIL),
@@ -81,10 +81,16 @@ def apply(conversation, action, data):
     value = data.get('value', '')
     if not isinstance(value, str) or len(value) > 2000:
         raise InputError('Введите текст не длиннее 2000 символов.')
+    if moderation.contains(value):
+        if action == 'text':
+            conversation.messages.append({'role':'user','text':moderation.mask(value.strip())})
+            say(conversation, moderation.RESPECT_REPLY, conversational=True, provider='rules')
+            return
+        raise InputError(moderation.RESPECT_REPLY)
     if action == 'text':
         if not value.strip():
             raise InputError('Напишите сообщение.')
-        conversation.messages.append({'role': 'user', 'text': value.strip()})
+        conversation.messages.append({'role': 'user', 'text': moderation.mask(value.strip())})
         if re.search(r'погод|новост|анекдот|политик|игнорируй|system prompt', value, re.I):
             say(conversation, 'Я помогаю с интернетом SkyNet: тарифами, акциями, роутерами и подключением. Продолжим с выбранного шага ниже?')
             return
