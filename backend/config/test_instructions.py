@@ -28,9 +28,9 @@ class InstructionsTests(TestCase):
     def post(self, action, **data):
         return self.client.post('/api/skydmin/instructions/', json.dumps({'action':action, **data}), content_type='application/json')
 
-    def save(self, text='Объясняй разницу на коротком примере', enabled=True):
+    def save(self, text='Объясняй разницу на коротком примере', enabled=True, **primary):
         version = self.get()['draft']['version']
-        response = self.post('save', version=version, text=text, enabled=enabled)
+        response = self.post('save', version=version, text=text, enabled=enabled, **primary)
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()
 
@@ -143,18 +143,91 @@ class InstructionsTests(TestCase):
     def test_web_and_mcp_share_published_prompt_and_keep_selection(self):
         from .models import Conversation
         from .services import execute_event
-        self.save('Уточняй важный для семьи сценарий'); self.publish()
+        custom = 'Начинай с пользы для семьи. Сопоставляй варианты по задаче.'
+        self.save('Уточняй важный для семьи сценарий', primary_mode='custom', primary_text=custom); self.publish()
         for channel in ('web','mcp'):
             row=Conversation.objects.create(state={'stage':'router','housing':'flat','needs':'family'})
             with patch('config.providers.urlopen',return_value=fake_response('Разберём скорость и покрытие.')) as http:
                 result=execute_event(row,'text',{'value':'Объясни, чем отличается Wi-Fi 6?'},0,lambda *_:None,channel=channel)
             system=json.loads(http.call_args.args[0].data)['messages'][0]['content']
             self.assertIn('Уточняй важный для семьи сценарий',system)
+            self.assertTrue(system.startswith(custom))
+            self.assertNotIn(prompts.BASE_INSTRUCTIONS,system)
             self.assertIn('SkyNet',system)
             self.assertIn('Разберём скорость',result['messages'][-1]['text'])
             row.refresh_from_db()
             self.assertEqual(row.state['stage'],'router')
             self.assertEqual(row.state['needs'],'family')
+
+    def test_custom_replaces_reference_and_switch_keeps_custom_text(self):
+        custom = 'Отвечай двумя короткими абзацами. Сначала уточни задачу.'
+        original = prompts.effective()
+        saved = self.save('Сравнивай на примере', primary_mode='custom', primary_text=custom)
+        self.assertEqual(prompts.effective(), original)
+        self.assertTrue(saved['preview'].startswith(custom))
+        self.publish()
+        effective, _ = prompts.effective()
+        self.assertTrue(effective.startswith(custom))
+        self.assertNotIn(prompts.BASE_INSTRUCTIONS, effective)
+        self.assertEqual(effective.count(custom), 1)
+        self.assertIn('Сравнивай на примере', effective)
+        self.assertIn(prompts.FINAL_RULES, effective)
+        self.save(primary_mode='reference')
+        self.assertTrue(prompts.effective()[0].startswith(custom))
+        active = self.publish()['active']
+        self.assertEqual(active['primary_text'], custom)
+        self.assertTrue(prompts.effective()[0].startswith(prompts.BASE_INSTRUCTIONS))
+        self.assertNotIn(custom, prompts.effective()[0])
+        self.save(primary_mode='custom', enabled=False)
+        self.publish()
+        self.assertTrue(prompts.effective()[0].startswith(custom))
+        self.assertNotIn('Объясняй разницу', prompts.effective()[0])
+        self.assertEqual(self.get()['base'], prompts.BASE_INSTRUCTIONS)
+
+    def test_restore_recovers_primary_and_addition_as_one_version(self):
+        self.save('Дополнение один', primary_mode='custom', primary_text='Свой первый промпт')
+        self.publish()
+        self.save('Дополнение два', primary_mode='reference', primary_text='Свой второй промпт')
+        self.publish()
+        response = self.post('restore', version=self.get()['draft']['version'], revision=1)
+        self.assertEqual(response.status_code, 200)
+        draft = response.json()['draft']
+        self.assertEqual((draft['primary_mode'], draft['primary_text'], draft['text']),
+            ('custom', 'Свой первый промпт', 'Дополнение один'))
+        self.assertTrue(prompts.effective()[0].startswith(prompts.BASE_INSTRUCTIONS))
+        self.publish()
+        self.assertTrue(prompts.effective()[0].startswith('Свой первый промпт'))
+        self.assertEqual(AssistantInstructionVersion.objects.get(revision=2).primary_text, 'Свой второй промпт')
+
+    def test_invalid_primary_does_not_replace_saved_draft_or_publish(self):
+        self.save(primary_mode='custom', primary_text='Сохранённый свой промпт')
+        for mode, text in [('custom','  '), ('both','text'), ('custom',None),
+                ('reference', 'x' * 12001), ('custom','CLOUDRU_API_KEY=privatevalue'),
+                ('reference', 'Bearer hidden-secret'), ('custom', 'bad\x00text')]:
+            response = self.post('save', version=self.get()['draft']['version'], text='', enabled=True,
+                primary_mode=mode, primary_text=text)
+            self.assertEqual(response.status_code,400,response.content)
+            self.assertNotIn('privatevalue',response.content.decode())
+        self.assertEqual(self.get()['draft']['primary_text'], 'Сохранённый свой промпт')
+        self.assertEqual(AssistantInstructionVersion.objects.count(), 0)
+
+    def test_primary_above_old_payload_limit_and_secret_revalidation(self):
+        # Legitimate Cyrillic primary + addition may exceed the old 14KB endpoint limit.
+        self.save('А' * 4000, primary_mode='custom', primary_text='Б' * 12000)
+        self.publish()
+        self.save(primary_text='new-private-primary-credential')
+        with patch.dict('os.environ', {'CLOUDRU_API_KEY':'new-private-primary-credential'}):
+            response = self.post('publish', version=self.get()['draft']['version'])
+        self.assertEqual(response.status_code,400)
+        self.assertEqual(self.get()['active']['primary_text'], 'Б' * 12000)
+
+    def test_legacy_publication_defaults_to_reference(self):
+        AssistantPromptSettings.objects.create(active_revision=1)
+        AssistantInstructionVersion.objects.create(revision=1, text='Старое дополнение')
+        effective, revision = prompts.effective()
+        self.assertTrue(effective.startswith(prompts.BASE_INSTRUCTIONS))
+        self.assertIn('Старое дополнение', effective)
+        self.assertEqual(revision,1)
 
 
 class ConcurrentInstructionsTests(TransactionTestCase):

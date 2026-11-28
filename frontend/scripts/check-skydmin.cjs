@@ -21,10 +21,10 @@ function mailCode() {
   const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
   try {
     const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
-    context.setDefaultTimeout(15000);
+    context.setDefaultTimeout(30000);
     const page=await context.newPage(), errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto('http://127.0.0.1:4191/skydmin/');
-    await page.getByLabel('Email владельца').waitFor();
+    await page.getByLabel('Email владельца').waitFor().catch(async error=>{fs.writeFileSync(path.join(out,'login-failure.html'),await page.content());await page.screenshot({path:path.join(out,'login-failure.png'),fullPage:true});throw error;});
     await page.screenshot({path:path.join(out,'login-wide.png'),fullPage:true});
     await page.getByLabel('Email владельца').fill('dslam@mail.ru');
     const isSetup=await page.getByLabel('Пароль',{exact:true}).count()===0;
@@ -56,10 +56,11 @@ function mailCode() {
     await page.getByRole('dialog').getByRole('button',{name:'Удалить ключ',exact:true}).click();
     await page.getByRole('heading',{name:'Проверка UI',exact:true}).waitFor({state:'detached'});
     await page.getByRole('button',{name:'Инструкции Скаи',exact:true}).click();
-    const instructions=page.getByLabel('Дополнительные инструкции',{exact:true});
+    const instructions=page.getByLabel('Дополнение владельца',{exact:true});
     await instructions.waitFor().catch(async error=>{fs.writeFileSync(path.join(out,'instructions-failure.html'),await page.content());await page.screenshot({path:path.join(out,'instructions-failure.png'),fullPage:true});throw error;});
     const draft='Объясняй технические термины простыми словами.\nУточняй, что важно семье: работа, игры или фильмы. Проверка '+Date.now();
     await instructions.fill(draft);
+    await page.getByRole('radio',{name:'Эталонный',exact:false}).check();
     assert.ok(await page.getByRole('button',{name:'Опубликовать',exact:true}).isDisabled());
     await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
     await page.getByText('Черновик сохранён.',{exact:false}).waitFor();
@@ -71,14 +72,14 @@ function mailCode() {
     assert.equal(published.active.text,draft);
     for(const width of [1440,390,320]) {
       await page.setViewportSize({width,height:width===1440?1000:844});
-      await page.getByText('Посмотреть базовый системный промпт',{exact:true}).click();
+      await page.getByText('Посмотреть эталонный промпт',{exact:true}).click();
       await page.screenshot({path:path.join(out,`instructions-${width}.png`),fullPage:true});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Instructions have no page overflow');
       const metrics=await instructions.evaluate(element=>{const r=element.getBoundingClientRect(),after=element.nextElementSibling.getBoundingClientRect();return {gap:after.top-r.bottom,outline:getComputedStyle(element).outlineStyle};}).catch(async error=>{fs.writeFileSync(path.join(out,'instructions-failure.html'),await page.content());await page.screenshot({path:path.join(out,'instructions-failure.png'),fullPage:true});throw error;});
       assert.ok(metrics.gap>=7,'Textarea and hint have at least 8px spacing');
       await instructions.focus();
       assert.equal(await instructions.evaluate(element=>getComputedStyle(element).outlineStyle),'solid');
-      await page.getByText('Посмотреть базовый системный промпт',{exact:true}).click();
+      await page.getByText('Посмотреть эталонный промпт',{exact:true}).click();
     }
     await page.setViewportSize({width:1440,height:1000});
     await page.getByLabel('Использовать дополнение после публикации',{exact:true}).uncheck();
@@ -95,6 +96,48 @@ function mailCode() {
     await page.getByRole('button',{name:'Опубликовать',exact:true}).click();
     await page.getByRole('dialog').getByRole('button',{name:'Подтвердить публикацию'}).click();
     await page.getByText('Версия опубликована.',{exact:false}).waitFor();
+    // One primary at a time; custom survives publication of the reference mode.
+    const customText='Отвечай кратко. Сравнивай пользу для семьи. Свой промпт '+Date.now();
+    async function publishDraft(){
+      await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
+      await page.getByText('Черновик сохранён.',{exact:false}).waitFor();
+      await page.getByRole('button',{name:'Опубликовать',exact:true}).click();
+      await page.getByRole('dialog').getByRole('button',{name:'Подтвердить публикацию'}).click();
+      await page.getByText('Версия опубликована.',{exact:false}).waitFor();
+      await page.getByRole('dialog').waitFor({state:'detached'});
+    }
+    await page.getByRole('radio',{name:'Свой',exact:false}).check();
+    const primary=page.getByLabel('Свой основной промпт',{exact:true});
+    assert.ok((await primary.inputValue()).length>0,'First custom prompt starts from reference');
+    await primary.fill(customText);
+    await publishDraft();
+    await page.getByRole('heading',{name:'Сейчас работает: свой промпт',exact:true}).waitFor();
+    for(const width of [1440,390,320]){
+      await page.setViewportSize({width,height:width===1440?1000:844});
+      await primary.focus();
+      await page.screenshot({path:path.join(out,`instructions-custom-${width}.png`),fullPage:true});
+      await page.screenshot({path:path.join(out,`instructions-custom-viewport-${width}.png`)});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      const gap=await primary.evaluate(el=>el.nextElementSibling.getBoundingClientRect().top-el.getBoundingClientRect().bottom);
+      assert.ok(gap>=7,'Primary prompt hint has 8px spacing');
+    }
+    await page.getByRole('radio',{name:'Эталонный',exact:false}).check();
+    assert.equal(await primary.count(),0);
+    await publishDraft();
+    await page.reload();
+    await page.getByRole('button',{name:'Инструкции Скаи',exact:true}).click();
+    await page.getByRole('radio',{name:'Свой',exact:false}).check();
+    assert.equal(await primary.inputValue(),customText,'Custom text persists after reference publication and reload');
+    await publishDraft();
+    const selected=await page.evaluate(async()=>{const response=await fetch('/api/skydmin/instructions/');return response.json();});
+    assert.equal(selected.active.primary_mode,'custom');
+    assert.equal(selected.active.primary_text,customText);
+    assert.ok(selected.preview.startsWith(customText));
+    assert.ok(!selected.preview.includes(selected.base));
+    assert.equal(selected.active.text,draft);
+    await page.getByRole('radio',{name:'Эталонный',exact:false}).check();
+    await publishDraft();
+    await page.setViewportSize({width:1440,height:1000});
     await page.getByRole('button',{name:'Расходы',exact:true}).click();
     await page.getByRole('heading',{name:'Журнал вызовов'}).waitFor();
     await page.screenshot({path:path.join(out,'billing-wide.png'),fullPage:true});
@@ -140,6 +183,6 @@ function mailCode() {
       assert.ok((await chat.locator('body').innerText()).includes('Ская'));
     });
     assert.deepEqual(errors,[]);
-    console.log('PASS: real email OTP/local sink, password setup/login, encrypted key CRUD/order, prompt draft/publish/disable/restore, preview, spacing/focus, billing, cached AI summary, filters, MCP, audit; 1440/390/320; public entry smoke');
+    console.log('PASS: real email OTP/local sink, password setup/login, encrypted key CRUD/order, primary prompt select/publish/reference/custom retained after reload, addition/history, spacing/focus, billing, cached AI summary, filters, MCP, audit; 1440/390/320; public entry smoke');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

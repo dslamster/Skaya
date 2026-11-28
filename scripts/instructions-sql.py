@@ -50,7 +50,11 @@ if destination.exists():
     assert destination.read_text(encoding='utf-8')==patch, 'DDL changed: review and regenerate deliberately'
 else:
     destination.write_text(patch,encoding='utf-8')
-from config.models import Conversation, ModelKey, ModelUsage, SkydminAccount, AssistantPromptSettings, AssistantInstructionVersion
+from config.models import Conversation, ModelKey, ModelUsage, SkydminAccount
+# Verify 031 against its historical schema even after newer fields are added.
+apps031=MigrationLoader(connection).project_state([('config','0007_assistant_instructions')]).apps
+AssistantPromptSettings=apps031.get_model('config','AssistantPromptSettings')
+AssistantInstructionVersion=apps031.get_model('config','AssistantInstructionVersion')
 conversation=Conversation.objects.create(state={'keep':'old-state'})
 key=ModelKey.objects.create(label='old-key',provider='cloudru',model='old-model',secret_ciphertext='keep-ciphertext')
 # The current ORM includes the new field: insert old-schema usage before adding it.

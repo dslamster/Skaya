@@ -44,7 +44,9 @@ SESSION_ENGINE = 'django.contrib.sessions.backends.signed_cookies'
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
 SESSION_COOKIE_AGE = 86400
-DATA_UPLOAD_MAX_MEMORY_SIZE = 16000
+# Owner primary prompt + addition (including JSON Unicode escapes). Other
+# endpoints enforce their smaller per-route limits before decoding payloads.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 110000
 SKAYA_SMS_MODE = 'demo'
 SKAYA_CATALOGUE_AUTO_REFRESH = os.environ.get('SKAYA_CATALOGUE_AUTO_REFRESH', 'true').lower() in ('1', 'true')
 SKAYA_ADDRESS_LIVE_ENABLED = os.environ.get('SKAYA_ADDRESS_LIVE_ENABLED', 'true').lower() in ('1', 'true')

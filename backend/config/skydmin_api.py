@@ -10,6 +10,7 @@ from django.db.models.expressions import RawSQL
 from django.db.models.functions import Coalesce
 from django.http import JsonResponse, HttpResponse
 from django.conf import settings
+from django.core.exceptions import RequestDataTooBig
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -34,6 +35,8 @@ def endpoint(methods=('GET',), protected=True):
                 return JsonResponse({'error': error.message}, status=error.status)
             except (ValueError, TypeError, UnicodeError):
                 return JsonResponse({'error': 'Проверьте формат запроса.'}, status=400)
+            except RequestDataTooBig:
+                return JsonResponse({'error': 'Запрос слишком большой.'}, status=413)
             except DatabaseError:
                 return JsonResponse({'error': 'База временно недоступна. Повторите позже.'}, status=503)
             except Exception:
@@ -56,7 +59,7 @@ def payload(request, max_bytes=14000):
 @endpoint(('GET', 'POST'))
 def instructions(request):
     if request.method == 'POST':
-        assistant_instructions.mutate(payload(request, max_bytes=64000))
+        assistant_instructions.mutate(payload(request, max_bytes=105000))
     return JsonResponse(assistant_instructions.snapshot())
 
 

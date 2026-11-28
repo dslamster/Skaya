@@ -209,4 +209,12 @@
 .sky-admin summary {cursor:pointer;line-height:1.7;overflow-wrap:anywhere;}
 .sky-admin summary:focus-visible {outline:2px solid #2e7c16;outline-offset:5px;}
 .sky-admin .adm-prompt-version {padding-top:18px;border-top:1px solid #dce5d6;}
+.sky-admin .adm-prompt-modes {border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:16px;min-width:0;}
+.sky-admin .adm-prompt-modes legend {font-size:14px;font-weight:600;padding:0 0 12px;}
+.sky-admin .adm-prompt-mode {display:flex;flex-direction:row;align-items:flex-start;gap:12px;padding:18px;border:1px solid #dce5d6;border-radius:14px;cursor:pointer;}
+.sky-admin .adm-prompt-mode:has(input:checked) {background:#eff9e7;border-color:#7cba58;}
+.sky-admin .adm-prompt-mode input {width:18px;height:18px;flex:0 0 18px;margin:3px 0 0;accent-color:#37841f;}
+.sky-admin .adm-prompt-mode span {display:flex;flex-direction:column;gap:8px;min-width:0;}
+.sky-admin .adm-prompt-mode small {font-weight:400;color:#64765e;line-height:1.6;}
+@media(max-width:600px){.sky-admin .adm-prompt-modes {grid-template-columns:1fr;}}
 @media(max-width:600px){.sky-admin .adm-instructions-summary {flex-direction:column;}.sky-admin .adm-instructions-actions {flex-direction:column;align-items:stretch;}}
