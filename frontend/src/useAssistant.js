@@ -7,7 +7,7 @@ export default function useAssistant(open) {
   const pending = useRef(false);
   async function request(path, options = {}) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25000);
+    const timer = setTimeout(() => controller.abort(), 35000);
     try {
       const response = await fetch(path, {...options, credentials: 'same-origin', signal: controller.signal});
       const data = await response.json().catch(() => ({}));

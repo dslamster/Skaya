@@ -25,9 +25,7 @@ switch ($Component) {
         $env:SKAYA_ENV_FILE = ''
         & (Join-Path $MariaBin 'mariadb.exe') '--host=127.0.0.1' '--port=3317' '--user=root' '-e' 'CREATE DATABASE IF NOT EXISTS skaya_sandbox CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
         if ($LASTEXITCODE -ne 0) { throw 'Start the sandbox database first' }
-        & '.venv/Scripts/python.exe' backend/manage.py migrate --noinput
-        if ($LASTEXITCODE -ne 0) { throw 'Migration failed' }
-        & '.venv/Scripts/python.exe' backend/manage.py runserver 127.0.0.1:8000 --noreload
+        & '.venv/Scripts/python.exe' scripts/run-local-backend.py
     }
     'frontend' {
         if ($NodeDirectory) { $env:PATH = $NodeDirectory + ';' + $env:PATH }

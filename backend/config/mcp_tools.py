@@ -78,7 +78,7 @@ def action(access_id, action, revision, value='', weak=False, channel='phone'):
     guard = lambda: active(access_id, lock=True)
     bundle = execute_event(Conversation.objects.get(pk=access.conversation_id), action,
         {'value': value, 'weak': weak, 'channel': channel}, revision,
-        lambda purpose, limit: consume(access_id, purpose, limit), guard)
+        lambda purpose, limit: consume(access_id, purpose, limit), guard, channel='mcp')
     return {**bundle, 'form': form(bundle)}
 
 
@@ -162,7 +162,7 @@ def submit(access_id, confirmation_id, confirmation_code, consent):
             wrong = True
         else:
             execute_event(conversation, 'application', {'consent': True}, confirmation.revision,
-                          lambda purpose, limit: consume(access_id, purpose, limit), lambda: active(access_id, lock=True))
+                          lambda purpose, limit: consume(access_id, purpose, limit), lambda: active(access_id, lock=True), channel='mcp')
             confirmation.used = True
             confirmation.code_hash = ''
             confirmation.save(update_fields=['used', 'attempts', 'code_hash'])

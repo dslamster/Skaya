@@ -2,3 +2,4 @@ Django==5.2.19
 mysqlclient==2.3.2
 python-dotenv==1.2.4
 mcp==2.3.0
+cryptography==50.0.2

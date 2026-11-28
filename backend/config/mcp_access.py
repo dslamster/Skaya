@@ -28,7 +28,7 @@ def consume(identity, purpose, limit):
 def active(access_id, lock=False):
     query = McpAccess.objects.select_for_update() if lock else McpAccess.objects
     access = query.filter(pk=access_id, enabled=True, expires_at__gt=timezone.now()).first()
-    if not mcp_config.ENABLED or not access:
+    if not mcp_config.enabled() or not access:
         raise InputError('Доступ MCP истёк или отозван.', 401)
     return access
 
@@ -43,7 +43,7 @@ def authenticate(header):
 
 
 def issue(conversation, recipient):
-    if not mcp_config.ENABLED or not mailing.enabled():
+    if not mcp_config.enabled() or not mailing.enabled():
         raise InputError('Отправка доступа пока не настроена. Попробуйте позже.')
     recipient = recipient.strip()
     if len(recipient) > 254:
@@ -60,7 +60,7 @@ def issue(conversation, recipient):
     delivery = MailDelivery.objects.create(conversation=conversation, kind='mcp_access', recipient=recipient,
         event_key='mcp-access:' + secrets.token_hex(16))
     access = McpAccess.objects.create(conversation=conversation, recipient=recipient,
-        key_hash=hashlib.sha256(raw.encode()).hexdigest(), expires_at=timezone.now() + timedelta(days=mcp_config.TOKEN_DAYS), delivery=delivery)
+        key_hash=hashlib.sha256(raw.encode()).hexdigest(), expires_at=timezone.now() + timedelta(days=mcp_config.token_days()), delivery=delivery)
     conversation.state['_mcp_sent_at'] = time.time()
     context = {'endpoint': mcp_config.PUBLIC_URL, 'mcp_key': raw,
                'expires_at': timezone.localtime(access.expires_at).strftime('%d.%m.%Y %H:%M')}

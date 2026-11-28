@@ -68,7 +68,7 @@ def public_state(conversation):
             'mail_sandbox': settings.DEBUG and settings.EMAIL_HOST in ('127.0.0.1', 'localhost') and settings.EMAIL_PORT == 1025,
             'mail_status': mailing.statuses(conversation), 'catalogue': catalogue_info(),
             'address_live_enabled': settings.SKAYA_ADDRESS_LIVE_ENABLED,
-            'mcp_available': mcp_config.ENABLED and mailing.enabled()}
+            'mcp_available': mcp_config.enabled() and mailing.enabled()}
 
 
 def apply(conversation, action, data):

@@ -4,11 +4,25 @@ from django.db import transaction
 from django.utils import timezone
 from . import providers, addresses, dialogue
 from .catalogue_sync import ensure_catalogue, read_catalogue
-from .models import Conversation
+from .models import Conversation, ConversationEvent
 from .workflow import InputError, apply, public_state, say
 
+LOGGED_ACTIONS = {'text', 'start', 'promo', 'tariff-topic', 'address-topic', 'mcp-intro', 'mcp-access',
+    'router-topic', 'housing', 'edit-address', 'address', 'needs', 'tariff', 'router', 'equipment',
+    'request-code', 'verify-code', 'application'}
 
-def execute_event(conversation, action, data, revision, rate, guard=None):
+
+def execute_event(conversation, action, data, revision, rate, guard=None, channel='web'):
+    try:
+        return _execute_event(conversation, action, data, revision, rate, guard, channel)
+    except InputError:
+        if isinstance(action, str) and action in LOGGED_ACTIONS:
+            ConversationEvent.objects.create(conversation=conversation, action=action, channel=channel,
+                stage_before=conversation.state.get('stage', 'welcome'), outcome='rejected')
+        raise
+
+
+def _execute_event(conversation, action, data, revision, rate, guard, channel):
     if not isinstance(action, str) or not isinstance(data, dict) or set(data) - {'value', 'weak', 'consent', 'channel'}:
         raise InputError('Некорректное действие.')
     if not isinstance(revision, int) or isinstance(revision, bool):
@@ -44,7 +58,7 @@ def execute_event(conversation, action, data, revision, rate, guard=None):
                 today = timezone.localdate().isoformat()
                 rows, fresh = read_catalogue()
                 facts = [row for row in rows if not row.get('promo_until') or row['promo_until'] >= today]
-                generated = providers.answer(text, facts, dialogue.safe_context(conversation.state))
+                generated = providers.answer(text, facts, dialogue.safe_context(conversation.state), conversation=conversation)
                 generated['catalogue_revision'] = fresh['revision']
                 if fresh['stale']:
                     generated['text'] = 'Использую последнюю сохранённую версию каталога от ' + str(fresh['snapshot_date'] or 'неизвестной даты') + '. Обновление недоступно. ' + generated['text']
@@ -58,6 +72,8 @@ def execute_event(conversation, action, data, revision, rate, guard=None):
             raise InputError('Диалог изменился. Прочитайте текущее состояние и повторите действие.', 409)
         if len(current.messages) >= 120:
             raise InputError('Диалог достиг лимита. Начните новый разговор.', 429)
+        previous_length = len(current.messages)
+        stage_before = current.state.get('stage', 'welcome')
         if generated:
             topic = dialogue.topic_for(data['value'])
             if topic:
@@ -69,5 +85,10 @@ def execute_event(conversation, action, data, revision, rate, guard=None):
         else:
             apply(current, action, data)
         current.revision += 1
-        current.save(update_fields=['state', 'messages', 'revision'])
+        current.last_activity_at = timezone.now()
+        for message in current.messages[previous_length:]:
+            message.setdefault('at', current.last_activity_at.isoformat())
+        current.save(update_fields=['state', 'messages', 'revision', 'last_activity_at'])
+        ConversationEvent.objects.create(conversation=current, action=action, channel=channel,
+            stage_before=stage_before, stage_after=current.state.get('stage', 'welcome'))
     return public_state(current)

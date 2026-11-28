@@ -47,6 +47,7 @@ class Conversation(models.Model):
     messages = models.JSONField(default=list)
     revision = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
+    last_activity_at = models.DateTimeField(null=True, db_index=True)
 
 
 class Application(models.Model):
@@ -95,3 +96,103 @@ class McpConfirmation(models.Model):
     attempts = models.PositiveSmallIntegerField(default=0)
     used = models.BooleanField(default=False)
     delivery = models.OneToOneField(MailDelivery, on_delete=models.PROTECT)
+
+
+class SkayaPolicy(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    initialized = models.BooleanField(default=False)
+    mcp_enabled = models.BooleanField(default=True)
+    mcp_token_days = models.PositiveSmallIntegerField(default=7)
+
+
+class ModelKey(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    label = models.CharField(max_length=100)
+    provider = models.CharField(max_length=16)
+    model = models.CharField(max_length=160)
+    secret_env = models.CharField(max_length=40, blank=True)
+    secret_ciphertext = models.TextField(blank=True)
+    enabled = models.BooleanField(default=True)
+    position = models.PositiveIntegerField(default=0)
+    input_price = models.DecimalField(max_digits=16, decimal_places=6, null=True)
+    output_price = models.DecimalField(max_digits=16, decimal_places=6, null=True)
+    currency = models.CharField(max_length=3, default='RUB')
+    deleted_at = models.DateTimeField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ModelUsage(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    request_id = models.UUIDField(default=uuid.uuid4, db_index=True)
+    key = models.ForeignKey(ModelKey, null=True, on_delete=models.SET_NULL)
+    key_label = models.CharField(max_length=100)
+    provider = models.CharField(max_length=16)
+    model = models.CharField(max_length=160)
+    conversation = models.ForeignKey(Conversation, null=True, on_delete=models.SET_NULL)
+    purpose = models.CharField(max_length=16, default='dialogue')
+    status = models.CharField(max_length=20, default='pending')
+    input_tokens = models.PositiveIntegerField(null=True)
+    output_tokens = models.PositiveIntegerField(null=True)
+    input_price = models.DecimalField(max_digits=16, decimal_places=6, null=True)
+    output_price = models.DecimalField(max_digits=16, decimal_places=6, null=True)
+    cost = models.DecimalField(max_digits=24, decimal_places=12, null=True)
+    currency = models.CharField(max_length=3)
+    latency_ms = models.PositiveIntegerField(null=True)
+    error_code = models.CharField(max_length=40, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class ConversationEvent(models.Model):
+    id = models.BigAutoField(primary_key=True)
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE)
+    action = models.CharField(max_length=32)
+    channel = models.CharField(max_length=8, default='web')
+    stage_before = models.CharField(max_length=24, blank=True)
+    stage_after = models.CharField(max_length=24, blank=True)
+    outcome = models.CharField(max_length=16, default='ok')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ConversationAnalysis(models.Model):
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE)
+    revision = models.PositiveIntegerField()
+    status = models.CharField(max_length=16, default='pending')
+    data = models.JSONField(default=dict)
+    source = models.CharField(max_length=16, default='events')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['conversation', 'revision'], name='unique_analysis_revision')]
+
+
+class SkydminAccount(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    password_hash = models.CharField(max_length=128, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class SkydminChallenge(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    binding_hash = models.CharField(max_length=64)
+    code_hash = models.CharField(max_length=64)
+    credential_stamp = models.CharField(max_length=64)
+    purpose = models.CharField(max_length=12)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    used = models.BooleanField(default=False)
+    delivery_status = models.CharField(max_length=12, default='pending')
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SkydminSession(models.Model):
+    token_hash = models.CharField(primary_key=True, max_length=64)
+    expires_at = models.DateTimeField()
+    last_seen = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SkydminAudit(models.Model):
+    action = models.CharField(max_length=40)
+    target = models.CharField(max_length=100, blank=True)
+    details = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
