@@ -7,7 +7,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 root = Path(__file__).resolve().parent.parent
 build = sys.argv[1] if len(sys.argv) > 1 else '011'
-assert build in ('011', '012', '013', '014', '015', '016', '017', '018', '019', '020', '022', '023', '025', '026', '027', '028'), 'Unsupported release'
+assert build in ('011', '012', '013', '014', '015', '016', '017', '018', '019', '020', '022', '023', '025', '026', '027', '028', '030'), 'Unsupported release'
 entries = {}
 for directory, target in [('backend', 'backend'), ('frontend/dist', 'public')]:
     for source in sorted((root / directory).rglob('*')):
@@ -19,8 +19,11 @@ for directory, target in [('backend', 'backend'), ('frontend/dist', 'public')]:
 assert 'public/index.html' in entries and 'backend/config/dialogue.py' in entries
 entries[f'BUILD-{build}.md'] = (root / f'deployment/BUILD-{build}.md').read_bytes()
 entries['CHECKS.md'] = (root / f'docs/build-{build}-checks.md').read_bytes()
-if build in ('022', '023', '025', '026', '027', '028'):
+if build in ('022', '023', '025', '026', '027', '028', '030'):
     entries['docs/mcp.md'] = (root / 'docs/mcp.md').read_bytes()
+if build=='030':
+    entries['docs/skydmin.md']=(root/'docs/skydmin.md').read_bytes()
+    entries['scripts/configure-admin-key.py']=(root/'scripts/configure-admin-key.py').read_bytes()
 entries['env.example'] = (root / '.env.example').read_bytes()
 manifest = {name: hashlib.sha256(data).hexdigest() for name, data in sorted(entries.items())}
 entries['MANIFEST.json'] = json.dumps(manifest, indent=2).encode()

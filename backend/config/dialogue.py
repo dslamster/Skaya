@@ -1,16 +1,63 @@
 """Conversational replies and conservative separation from structured form input."""
 import re
 
+COMPANY_REPLY = ('Я Ская, виртуальный помощник компании SkyNet. '
+    'Помогаю с домашним интернетом: проверить адрес, разобраться в тарифах и акциях, подобрать роутер.')
+
+
+def company_question(text):
+    """Recognize affiliation to the ISP without confusing equipment or AI vendors."""
+    value = re.sub(r'[^\w\s]', ' ', text.casefold().replace('ё', 'е'))
+    value = re.sub(r'\s+', ' ', value).strip()
+    person = re.search(r'\b(?:ты|вы|тебя|вас|тобой|вами|тво[яйеию]|твоей|твоего|ваш[аеиу]?|вашей|вашего|ская|скаю)\b', value)
+    organization = re.search(r'\b(?:компани\w*|организац\w*|фирм\w*|провайдер\w*|оператор\w*|бренд\w*)\b', value)
+    affiliation = re.search(r'\b(?:представля\w*|принадлеж\w*|относ\w*|работа\w*|помощник\w*|ассистент\w*|бот\w*|называ\w*|отвечаешь|отвечаете)\b', value)
+    # Those questions concern the technical provider, not the assistant's company.
+    technical = re.search(r'\b(?:модел\w*|нейросет\w*|llm|api)\b', value)
+    if technical and not re.search(r'\bпредставля\w*\b', value):
+        return False
+    implicit_person = re.search(r'\b(?:представляешь|представляете|работаешь|работаете|отвечаешь|отвечаете)\b', value)
+    if organization and affiliation and (person or implicit_person):
+        return True
+    if (person or implicit_person) and re.search(r'\b(?:кого|кому)\b', value) and re.search(r'\b(?:представля\w*|работа\w*|принадлеж\w*)\b', value):
+        return True
+    if organization and re.search(r'\bкто (?:твой|ваш)\b', value):
+        return True
+    if organization and re.search(r'\bкак\w*\b', value) and re.search(r'\b(?:помощник|ассистент|бот)\b', value):
+        return True
+    if person and organization and re.search(r'\b(?:от|из|у)\b|стоит за', value) and re.search(r'\b(?:как\w*|чь\w*|что)\b', value):
+        return True
+    if re.search(r'\bот (?:чьего|какого) имени\b|\bчьи интересы\b', value):
+        return True
+    if re.search(r'\b(?:чей|чья|чьим|чьей)\b.*\b(?:помощник|ассистент|бот)\b', value):
+        return True
+    if re.search(r'\b(?:что|кто) (?:это )?за (?:компания|организация|фирма|провайдер|оператор)\b', value):
+        return True
+    return bool(person and re.search(r'\b(?:skynet|скай\s?нет|скай\s?нэт)\b', value)
+        and ('?' in text or re.search(r'\b(?:ли|или)\b', value)))
+
+
+def company_reply(text):
+    if not company_question(text):
+        return None
+    # Keep a separate substantive question for the normal consultation path.
+    if re.search(r'\b(?:и|еще|заодно)\b.*(?:тариф|акци|роутер|маршрутизатор|подключ|адрес|скорост|цен)', text, re.I):
+        return None
+    return COMPANY_REPLY
+
 
 def social_reply(text, state):
+    identity = company_reply(text)
+    if identity:
+        return identity
     value = re.sub(r'[!?.,:;—–-]+', ' ', text.lower().replace('ё', 'е')).strip()
     value = re.sub(r'\s+', ' ', value)
     if re.fullmatch(r'(?:я )?(?:еще думаю|пока думаю|подумаю|еще подумаю|пока не решил[а]?|не определил(?:ся|ась))', value):
         return 'Конечно, не торопитесь. Если захотите сравнить тарифы или разобраться с Wi-Fi, спрашивайте. К подключению можно вернуться в любой момент.'
     if re.fullmatch(r'(?:ну |о )?(?:привет(?:ик)?|здравствуй(?:те)?|доброе утро|добрый день|добрый вечер|доброго дня|хай|салют)(?: ская)?', value):
-        return 'Здравствуйте! Я Ская, виртуальный помощник SkyNet. Помогу с домашним интернетом: разобраться в тарифах, проверить адрес или роутер. С чего начнём?' if state.get('stage', 'welcome') == 'welcome' else 'Здравствуйте! Рада продолжить. Наш подбор сохранён — можно задать вопрос или вернуться к текущему шагу.'
+        return 'Здравствуйте! Я Ская, виртуальный помощник компании SkyNet. Помогу с домашним интернетом: разобраться в тарифах, проверить адрес или роутер. С чего начнём?' if state.get('stage', 'welcome') == 'welcome' else 'Здравствуйте! Рада продолжить. Наш подбор сохранён — можно задать вопрос или вернуться к текущему шагу.'
     if re.fullmatch(r'(?:а )?(?:кто ты(?: такая)?|ты кто|кто такая ская|как тебя зовут|представься|расскажи о себе|что ты умеешь|что ты можешь|чем (?:ты )?можешь помочь|ты (?:бот|человек|ии|живая))', value):
-        return 'Я виртуальный помощник Ская. Помогаю физическим лицам разобраться с домашним интернетом SkyNet: проверить адрес, сравнить тарифы и акции, понять ограничения роутера и собрать подходящий комплект. Я ИИ, а не человек. Если чего-то не знаю, скажу об этом.'
+        return 'Я виртуальный помощник Ская, представляю компанию SkyNet. Помогаю физическим лицам разобраться с домашним интернетом: проверить адрес, сравнить тарифы и акции, понять ограничения роутера и собрать подходящий комплект. Я ИИ, а не человек. Если чего-то не знаю, скажу об этом.'
     if re.fullmatch(r'(?:большое )?(?:спасибо(?: большое)?|благодарю|спасибки|понятно спасибо|все понятно|ок|окей|понятно)', value):
         return 'Пожалуйста! Если появится вопрос — спрашивайте. Можем продолжить с того места, где остановились.'
     if re.fullmatch(r'(?:а )?как (?:у тебя )?дела(?: ская)?', value):
@@ -67,6 +114,14 @@ def topic_for(text):
 
 def fallback(question, facts, context):
     """Useful bounded answers when generation is unavailable; never fabricate catalogue facts."""
+    identity = company_reply(question)
+    if identity:
+        return identity
+    response = _domain_fallback(question, facts, context)
+    return COMPANY_REPLY + ' ' + response if company_question(question) else response
+
+
+def _domain_fallback(question, facts, context):
     value = question.lower()
     if re.search(r'не\s*(?:понимаю|понял|поняла|понятно)|объясни|поясни', value) and context.get('stage') == 'needs':
         return 'Давайте проще. Мы выбираем скорость под вашу нагрузку: сколько человек одновременно смотрят видео, созваниваются или скачивают файлы. Самый быстрый тариф нужен не всем. Можно начать с количества людей и привычных задач; кнопки ниже — лишь готовые примеры.'

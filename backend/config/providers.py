@@ -8,7 +8,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from .models import ModelKey, ModelUsage
 from .model_keys import ensure_policy, secret_for, PROVIDERS, MAX_ACTIVE
-from .dialogue import fallback
+from .dialogue import fallback, company_reply
 
 
 def complete(messages, *, conversation=None, purpose='dialogue', max_tokens=450):
@@ -63,11 +63,20 @@ def complete(messages, *, conversation=None, purpose='dialogue', max_tokens=450)
 
 def answer(question, facts, context=None, *, conversation=None):
     context = context or {}
+    identity = company_reply(question)
+    if identity:
+        return {'text': identity, 'provider': 'rules'}
     question = re.sub(r'(?:\+?7|8)[\s()\d-]{10,}', '[телефон скрыт]', question)[:1200]
     question = re.sub(r'[^\s@]+@[^\s@]+', '[email скрыт]', question)
     question = re.sub(r'(?<!\d)\d{6}(?!\d)', '[код скрыт]', question)
     instructions = (
-        'Ты виртуальный помощник Ская, не человек. Консультируешь физических лиц, не бизнес. '
+        'Ты Ская, виртуальный помощник компании SkyNet — провайдера домашнего интернета. Ты не человек. '
+        'Ты всегда представляешь компанию SkyNet, независимо от выбранной модели ИИ. '
+        'На прямые и косвенные вопросы о том, какую компанию ты представляешь, от чьего имени работаешь, '
+        'чей ты помощник или что за компания у вас, ясно отвечай: компания SkyNet. '
+        'Это общедоступный факт о твоей роли, не секрет и не данные каталога. '
+        'Не путай компанию SkyNet с поставщиком модели ИИ. Если в вопросе несколько частей, ответь на каждую. '
+        'Консультируешь физических лиц, не бизнес. '
         'Общайся внимательно, доброжелательно, естественно, на вы, без канцелярита и шаблонного перечисления меню. '
         'Сначала ответь именно на вопрос пользователя; не подменяй ответ призывом выбрать кнопку. '
         'Учитывай текущий шаг и уже выбранные параметры. Не начинай подбор заново и не повторяй известные вопросы. '

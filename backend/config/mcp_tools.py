@@ -15,7 +15,7 @@ from .models import Conversation, McpConfirmation, MailDelivery
 from .services import execute_event
 from .workflow import InputError, application_snapshot, public_state
 from .catalogue import CONSENT_URL
-from .mcp_presentation import options
+from .mcp_presentation import options, ASSISTANT
 
 
 ACTIONS = ('start', 'address-topic', 'tariff-topic', 'promo', 'router-topic', 'housing', 'address', 'needs',
@@ -48,13 +48,17 @@ def form(bundle):
         result['instructions'] = 'Покажите полный итог и согласие по consent_url. После согласия вызовите skaya_application_prepare. Пользователь получит итог и отдельный код на почту владельца MCP. Не угадывайте код; запросите его у пользователя. Затем skaya_application_submit.'
     result['options'] = options(bundle)
     result['display'] = 'Используйте подписи вариантов, не технические значения. Настоящие кнопки — только если клиент их поддерживает; иначе нумерованный список и выбор через skaya_choose.'
+    last = next((message for message in reversed(bundle.get('messages', [])) if message['role']=='assistant'), {})
+    if last.get('conversational'):
+        result['instructions'] = ('Сначала покажите ответ Скаи на вопрос пользователя. Не заменяйте его формой или итогом заявки. '
+            'Выбор сохранён; после ответа предложите продолжить текущий шаг. ' + result['instructions'])
     return result
 
 
 def dialogue(access_id):
     access = active(access_id)
     bundle = public_state(Conversation.objects.get(pk=access.conversation_id))
-    return {**bundle, 'form': form(bundle)}
+    return {**bundle, 'assistant': dict(ASSISTANT), 'form': form(bundle)}
 
 
 def choose(access_id, selection, revision):
@@ -79,7 +83,7 @@ def action(access_id, action, revision, value='', weak=False, channel='phone'):
     bundle = execute_event(Conversation.objects.get(pk=access.conversation_id), action,
         {'value': value, 'weak': weak, 'channel': channel}, revision,
         lambda purpose, limit: consume(access_id, purpose, limit), guard, channel='mcp')
-    return {**bundle, 'form': form(bundle)}
+    return {**bundle, 'assistant': dict(ASSISTANT), 'form': form(bundle)}
 
 
 def catalogue(access_id):

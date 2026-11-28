@@ -166,6 +166,28 @@ class McpTests(TransactionTestCase):
         self.assertFalse(result.get('isError', False))
         self.assertIn('виртуальный помощник Ская', result['content'][0]['text'])
 
+    def test_company_is_explicit_in_continued_mcp_conversation_at_confirmation(self):
+        from copy import deepcopy
+        self.ready()
+        self.conversation.refresh_from_db()
+        original=deepcopy(self.conversation.state)
+        self.assertEqual(original['stage'],'confirm')
+        info=self.rpc('initialize',{'protocolVersion':'2025-11-25','capabilities':{},'clientInfo':{'name':'test','version':'1'}}).json()['result']
+        self.assertEqual(info['serverInfo']['version'],'1.2.0')
+        self.assertIn('из какой ты компании',info['instructions'])
+        for question in ('Из какой ты компании?', 'Кого представляешь?', 'Что за компания у вас?'):
+            with self.subTest(question=question), patch('config.providers.answer') as answer:
+                response=self.rpc('tools/call',{'name':'skaya_message','arguments':{'text':question,'revision':self.conversation.revision}}).json()['result']
+                self.assertFalse(response.get('isError',False),response)
+                self.assertIn('виртуальный помощник компании SkyNet',response['content'][0]['text'])
+                self.assertNotIn('Проверьте ваш выбор:',response['content'][0]['text'])
+                self.assertEqual(response['structuredContent']['assistant']['company'],'SkyNet')
+                self.assertIn('Сначала покажите ответ Скаи',response['structuredContent']['form']['instructions'])
+                self.conversation.refresh_from_db()
+                self.assertEqual(self.conversation.state,original)
+                answer.assert_not_called()
+        self.assertFalse(Application.objects.filter(conversation=self.conversation).exists())
+
     def test_numbered_options_cannot_bypass_application_confirmation(self):
         ready = self.ready()
         from .workflow import InputError

@@ -19,7 +19,7 @@ from .mcp_presentation import CLIENT_INSTRUCTIONS, START_MESSAGE, reply
 def make_server(access_id):
     from mcp.server import MCPServer
     from mcp.types import CallToolResult, TextContent, ToolAnnotations
-    server = MCPServer('Ская', version='1.1.0', instructions=CLIENT_INSTRUCTIONS)
+    server = MCPServer('Ская', version='1.2.0', instructions=CLIENT_INSTRUCTIONS)
     read = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True)
     write = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False)
     submit = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True)
@@ -43,7 +43,7 @@ def make_server(access_id):
 
     @server.tool(title='Позвать Скаю и продолжить разговор', annotations=read)
     def skaya_dialogue_get() -> dict:
-        """Прочитать свой текущий диалог, revision, результат и form с полями/вариантами. Без LLM и новых писем."""
+        """Прочитать текущую беседу со Скаей, виртуальным помощником компании SkyNet: assistant, revision, результат и form. Без LLM и новых писем."""
         return run(mcp_tools.dialogue)
 
     @server.tool(title='Тарифы, акции и оборудование SkyNet', annotations=read)
@@ -58,7 +58,7 @@ def make_server(access_id):
 
     @server.tool(title='Передать вопрос Скае', annotations=write)
     def skaya_message(text: StrictStr, revision: StrictInt) -> dict:
-        """Сказать Скае сообщение или задать вопрос по текущему подбору. Использует ту же логику, что сайт."""
+        """Передать вопрос Скае, виртуальному помощнику компании SkyNet. Включая вопросы о ней и её компании в середине продолженной беседы: «какую компанию представляешь», «из какой ты компании», «чей ты помощник». Покажите полученный ответ от Скаи. Использует ту же логику, что сайт."""
         return run(mcp_tools.action, 'text', revision, text)
 
     @server.tool(title='Выбрать вариант номером или подписью', annotations=write)
